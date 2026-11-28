@@ -1,5 +1,6 @@
 package Tenant.Owner.Management.TOM.Service;
 
+import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.LocalDateTime;
 import java.util.LinkedHashMap;
@@ -11,9 +12,11 @@ import java.util.Set;
 
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import Tenant.Owner.Management.TOM.Constants.LeaseStatus;
 import Tenant.Owner.Management.TOM.Constants.PropertyStatus;
 import Tenant.Owner.Management.TOM.DTO.PropertyRequest;
 import Tenant.Owner.Management.TOM.DTO.PropertyResponse;
+import Tenant.Owner.Management.TOM.Entity.Lease;
 import Tenant.Owner.Management.TOM.Entity.Property;
 import Tenant.Owner.Management.TOM.Repository.LeaseRepository;
 import Tenant.Owner.Management.TOM.Repository.MaintenanceRequestRepository;
@@ -92,17 +95,43 @@ public class PropertyService {
 
    @Transactional
    public PropertyResponse updateProperty(Long id, Long ownerId, PropertyRequest request) {
+      if (request == null) {
+         throw new IllegalArgumentException("Property details are required");
+      }
+      if (request.getRentAmount() == null || request.getRentAmount().compareTo(BigDecimal.ZERO) <= 0) {
+         throw new IllegalArgumentException("rentAmount must be greater than 0");
+      }
+
       Property property = propertyRepository.findByIdAndOwnerId(id, ownerId)
             .orElseThrow(() -> new java.util.NoSuchElementException("No Property found " + id));
+      BigDecimal previousRent = property.getRentAmount();
+      BigDecimal updatedRent = request.getRentAmount();
+      boolean rentChanged = previousRent == null || updatedRent.compareTo(previousRent) != 0;
+
       property.setTitle(request.getTitle());
       property.setAddress(request.getAddress());
       property.setDescription(request.getDescription());
-      property.setRentAmount(request.getRentAmount());
+      property.setRentAmount(updatedRent);
       property.setType(request.getType());
       property.setAmenities(normalizeAmenities(request.getAmenities()));
 
       Property saved = propertyRepository.save(property);
+      if (rentChanged) {
+         Long propertyId = saved.getId() != null ? saved.getId() : id;
+         syncActiveLeaseRent(propertyId, updatedRent);
+      }
       return toResponse(saved);
+   }
+
+   private void syncActiveLeaseRent(Long propertyId, BigDecimal updatedRent) {
+      List<Lease> activeLeases = leaseRepository.findByPropertyIdAndStatus(propertyId, LeaseStatus.ACTIVE);
+      if (activeLeases.isEmpty()) {
+         return;
+      }
+      for (Lease lease : activeLeases) {
+         lease.setMonthlyRent(updatedRent);
+      }
+      leaseRepository.saveAll(activeLeases);
    }
 
    @Transactional

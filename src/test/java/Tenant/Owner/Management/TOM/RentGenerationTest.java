@@ -23,6 +23,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.Spy;
@@ -35,6 +36,7 @@ import org.springframework.transaction.support.TransactionOperations;
 
 import Tenant.Owner.Management.TOM.Constants.LeaseStatus;
 import Tenant.Owner.Management.TOM.Entity.Lease;
+import Tenant.Owner.Management.TOM.Entity.RentPayment;
 import Tenant.Owner.Management.TOM.Repository.LeaseRepository;
 import Tenant.Owner.Management.TOM.Repository.RentPaymentRepository;
 import Tenant.Owner.Management.TOM.Repository.UserRepository;
@@ -75,6 +77,23 @@ class RentGenerationTest {
 
         assertEquals(0, created);
         verify(rentPaymentRepository, never()).save(org.mockito.ArgumentMatchers.any());
+    }
+
+    @Test
+    void generatesFutureCycleAtUpdatedLeaseRentWhileLeavingExistingCycleUntouched() {
+        // Clock is 2026-03-15; lease started 2026-01-15 -> cycles 2026-01 (already exists) and 2026-02 (new)
+        Lease lease = lease(LocalDate.of(2026, 1, 15));
+        lease.setMonthlyRent(new BigDecimal("30000.00"));
+        when(rentPaymentRepository.existsByLeaseIdAndForMonth(12L, "2026-01")).thenReturn(true);
+        when(rentPaymentRepository.existsByLeaseIdAndForMonth(12L, "2026-02")).thenReturn(false);
+
+        int created = rentService.generateRentForLease(lease);
+
+        assertEquals(1, created);
+        ArgumentCaptor<RentPayment> captor = ArgumentCaptor.forClass(RentPayment.class);
+        verify(rentPaymentRepository, times(1)).save(captor.capture());
+        assertEquals("2026-02", captor.getValue().getForMonth());
+        assertEquals(new BigDecimal("30000.00"), captor.getValue().getAmount());
     }
 
     @Test

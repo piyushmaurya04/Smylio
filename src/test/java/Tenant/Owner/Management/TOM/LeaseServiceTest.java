@@ -130,6 +130,52 @@ class LeaseServiceTest {
     }
 
     @Test
+    void updateUpdatesActiveLeaseTerms() {
+        Property property = new Property();
+        property.setId(3L);
+        property.setOwnerId(11L);
+        property.setTitle("Flat 3");
+
+        User owner = new User();
+        owner.setId(11L);
+        owner.setName("Owner");
+        owner.setEmail("owner@example.test");
+        owner.setPhone("5550100");
+
+        User tenant = new User();
+        tenant.setId(7L);
+        tenant.setName("Tenant");
+        tenant.setTenantCode("TNT-ABC123");
+
+        Lease active = new Lease();
+        active.setId(5L);
+        active.setProperty(property);
+        active.setTenant(tenant);
+        active.setStartDate(LocalDate.of(2026, 2, 1));
+        active.setMonthlyRent(new BigDecimal("20000.00"));
+        active.setFineGraceDays(5);
+        active.setFinePerDay(new BigDecimal("100.00"));
+        active.setStatus(LeaseStatus.ACTIVE);
+
+        LeaseRequest update = new LeaseRequest();
+        update.setMonthlyRent(new BigDecimal("30000.00"));
+        update.setFineGraceDays(7);
+        update.setFinePerDay(new BigDecimal("150.00"));
+
+        when(leaseRepository.findByIdAndProperty_OwnerId(5L, 11L)).thenReturn(Optional.of(active));
+        when(leaseRepository.save(active)).thenReturn(active);
+        when(userRepository.findById(11L)).thenReturn(Optional.of(owner));
+
+        var response = leaseService.leaseUpdate(5L, update, 11L);
+
+        assertEquals(new BigDecimal("30000.00"), active.getMonthlyRent());
+        assertEquals(7, active.getFineGraceDays());
+        assertEquals(new BigDecimal("150.00"), active.getFinePerDay());
+        assertEquals(new BigDecimal("30000.00"), response.getMonthlyRent());
+        verify(leaseRepository).save(active);
+    }
+
+    @Test
     void updateRejectsEndedLease() {
         Lease ended = new Lease();
         ended.setId(5L);

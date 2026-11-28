@@ -138,7 +138,7 @@ function PropertyForm({ initial, onCancel, onSave }: { initial?: Property; onCan
     {serverError && <InlineError>{serverError}</InlineError>}
     <div className="form-grid"><Field label="Property name" id="property-title" value={values.title} onChange={(v) => set('title', v)} error={errors.title} required /><Field label="Type" id="property-type" value={values.type} onChange={(v) => set('type', v)} required /></div>
     <Field label="Address" id="property-address" value={values.address} onChange={(v) => set('address', v)} error={errors.address} required />
-    <div className="form-grid"><Field label="Monthly rent" id="property-rent" type="number" min="0.01" step="0.01" value={values.rentAmount} onChange={(v) => set('rentAmount', v)} error={errors.rentAmount} required /><Field label="Amenities" id="property-amenities" value={values.amenities} onChange={(v) => set('amenities', v)} hint="Separate names with commas." /></div>
+    <div className="form-grid"><Field label="Monthly rent" id="property-rent" type="number" min="0.01" step="0.01" value={values.rentAmount} onChange={(v) => set('rentAmount', v)} error={errors.rentAmount} hint={initial?.status === 'OCCUPIED' ? 'Updating this rent also updates the active lease for future billing cycles.' : undefined} required /><Field label="Amenities" id="property-amenities" value={values.amenities} onChange={(v) => set('amenities', v)} hint="Separate names with commas." /></div>
     <div className="field-group"><label htmlFor="property-description">Description</label><textarea id="property-description" value={values.description} onChange={(e) => set('description', e.target.value)} rows={3} /></div>
     <div className="modal-actions"><button type="button" className="button" onClick={onCancel}>Cancel</button><button className="button button-primary" disabled={busy}>{busy ? <span className="spinner" /> : null}{initial ? 'Save changes' : 'Create property'}</button></div>
   </form>
@@ -163,9 +163,21 @@ export function OwnerPropertiesPage() {
 
   async function save(body: Partial<Property>) {
     if (!token) return
-    if (modal && modal !== 'new') await api.updateProperty(token, modal.id, body)
-    else await api.createProperty(token, body)
-    setModal(null); setNotice('Property saved.'); await load()
+    if (modal && modal !== 'new') {
+      const rentChanged = body.rentAmount !== undefined && body.rentAmount !== modal.rentAmount
+      await api.updateProperty(token, modal.id, body)
+      setModal(null)
+      setNotice(
+        modal.status === 'OCCUPIED' && rentChanged
+          ? 'Property saved. Active lease monthly rent updated for future billing cycles.'
+          : 'Property saved.'
+      )
+    } else {
+      await api.createProperty(token, body)
+      setModal(null)
+      setNotice('Property saved.')
+    }
+    await load()
   }
 
   async function remove(property: Property): Promise<boolean> {
@@ -187,6 +199,110 @@ export function OwnerPropertiesPage() {
   </section>
 }
 
+function EditLeaseForm({
+  lease,
+  onCancel,
+  onSave,
+}: {
+  lease: Lease
+  onCancel: () => void
+  onSave: (body: Pick<Lease, 'monthlyRent' | 'fineGraceDays' | 'finePerDay'>) => Promise<void>
+}) {
+  const [values, setValues] = useState({
+    monthlyRent: lease.monthlyRent.toString(),
+    fineGraceDays: lease.fineGraceDays.toString(),
+    finePerDay: lease.finePerDay.toString(),
+  })
+  const [errors, setErrors] = useState<Record<string, string>>({})
+  const [busy, setBusy] = useState(false)
+  const [serverError, setServerError] = useState('')
+
+  function set(field: keyof typeof values, value: string) {
+    setValues((current) => ({ ...current, [field]: value }))
+    setErrors((current) => ({ ...current, [field]: '' }))
+    setServerError('')
+  }
+
+  async function submit(event: React.FormEvent) {
+    event.preventDefault()
+    const next: Record<string, string> = {}
+    const monthlyRent = Number(values.monthlyRent)
+    const fineGraceDays = Number(values.fineGraceDays)
+    const finePerDay = Number(values.finePerDay)
+
+    if (!values.monthlyRent.trim() || !Number.isFinite(monthlyRent) || monthlyRent <= 0) {
+      next.monthlyRent = 'Enter a monthly rent above zero.'
+    }
+    if (!values.fineGraceDays.trim() || !Number.isInteger(fineGraceDays) || fineGraceDays < 0) {
+      next.fineGraceDays = 'Enter 0 or more whole grace days.'
+    }
+    if (!values.finePerDay.trim() || !Number.isFinite(finePerDay) || finePerDay < 0) {
+      next.finePerDay = 'Enter a daily fine of 0 or more.'
+    }
+
+    setErrors(next)
+    if (Object.keys(next).length) return
+
+    setBusy(true)
+    try {
+      await onSave({ monthlyRent, fineGraceDays, finePerDay })
+    } catch (cause) {
+      setServerError(errorMessage(cause))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <form className="form-stack" onSubmit={submit} noValidate>
+      {serverError && <InlineError>{serverError}</InlineError>}
+      <Field
+        label="Monthly rent"
+        id="edit-lease-rent"
+        type="number"
+        min="0.01"
+        step="0.01"
+        value={values.monthlyRent}
+        onChange={(value) => set('monthlyRent', value)}
+        error={errors.monthlyRent}
+        hint="Applies to future billing cycles; already-generated bills stay unchanged."
+        required
+      />
+      <div className="form-grid">
+        <Field
+          label="Fine grace days"
+          id="edit-lease-grace"
+          type="number"
+          min="0"
+          step="1"
+          value={values.fineGraceDays}
+          onChange={(value) => set('fineGraceDays', value)}
+          error={errors.fineGraceDays}
+          required
+        />
+        <Field
+          label="Fine per day"
+          id="edit-lease-fine"
+          type="number"
+          min="0"
+          step="0.01"
+          value={values.finePerDay}
+          onChange={(value) => set('finePerDay', value)}
+          error={errors.finePerDay}
+          required
+        />
+      </div>
+      <div className="modal-actions">
+        <button type="button" className="button" onClick={onCancel}>Cancel</button>
+        <button className="button button-primary" disabled={busy}>
+          {busy ? <span className="spinner" /> : null}
+          Save changes
+        </button>
+      </div>
+    </form>
+  )
+}
+
 export function OwnerLeasesPage() {
   const { token } = useAuth()
   const [leases, setLeases] = useState<Lease[]>([])
@@ -200,6 +316,7 @@ export function OwnerLeasesPage() {
   const [tenant, setTenant] = useState<TenantSearchResult | null>(null)
   const [form, setForm] = useState({ propertyId: '', startDate: '', monthlyRent: '', fineGraceDays: '5', finePerDay: '0' })
   const [busy, setBusy] = useState(false)
+  const [leaseToEdit, setLeaseToEdit] = useState<Lease | null>(null)
   const [leaseToEnd, setLeaseToEnd] = useState<Lease | null>(null)
 
   const load = useCallback(async () => {
@@ -226,6 +343,17 @@ export function OwnerLeasesPage() {
     } catch (cause) { setModalError(errorMessage(cause)) } finally { setBusy(false) }
   }
 
+  async function saveLeaseUpdate(
+    id: number,
+    body: Pick<Lease, 'monthlyRent' | 'fineGraceDays' | 'finePerDay'>
+  ) {
+    if (!token) return
+    await api.updateLease(token, id, body)
+    setLeaseToEdit(null)
+    setNotice('Lease updated.')
+    await load()
+  }
+
   async function end(id: number): Promise<boolean> {
     if (!token) return false
     setBusy(true); setError('')
@@ -234,10 +362,10 @@ export function OwnerLeasesPage() {
 
   return <section className="page-section">
     <PageHeading eyebrow="OCCUPANCY" title="Tenants & leases" subtitle="Find a registered tenant by code and assign them to one of your properties." action={<button className="button button-primary" onClick={() => { setError(''); setModalError(''); setOpen(true) }}><Plus size={15} /> Assign tenant</button>} />
-    {!open && error && <InlineError>{error}</InlineError>}{notice && <InlineSuccess onDismiss={() => setNotice('')}>{notice}</InlineSuccess>}
+    {!open && !leaseToEdit && error && <InlineError>{error}</InlineError>}{notice && <InlineSuccess onDismiss={() => setNotice('')}>{notice}</InlineSuccess>}
     <Panel title="Lease register" description={`${leases.length} leases, including history`}>
       {loading ? <LoadingState /> : leases.length === 0 ? <EmptyState title="No leases yet" detail="Assign a registered tenant to one of your properties." /> : <DataTable headings={['Tenant', 'Property', 'Start date', 'Monthly rent', 'Lease', 'Action']}>
-        {leases.map((lease) => <tr key={lease.id}><td><Link className="tenant-lease-link" to={`/owner/leases/tenants/${lease.tenantId}?propertyId=${lease.propertyId}`}><strong>{lease.tenantName}</strong><small className="table-secondary">{lease.tenantCode}</small></Link></td><td><strong>{lease.propertyTitle}</strong>{lease.amenities?.length > 0 && <small className="table-secondary">{lease.amenities.join(' · ')}</small>}</td><td>{formatDate(lease.startDate)}</td><td>{formatCurrency(lease.monthlyRent)}</td><td><StatusBadge status={lease.status} /></td><td><span className="notice-table-actions"><Link className="notice-table-action notice-table-open" to={`/owner/leases/tenants/${lease.tenantId}?propertyId=${lease.propertyId}`} aria-label={`View ${lease.tenantName} details for ${lease.propertyTitle}`} title="View tenant details"><Eye size={16} /></Link>{lease.status === 'ACTIVE' && <button className="button button-small button-danger" disabled={busy} onClick={() => setLeaseToEnd(lease)}>End lease</button>}</span></td></tr>)}
+        {leases.map((lease) => <tr key={lease.id}><td><Link className="tenant-lease-link" to={`/owner/leases/tenants/${lease.tenantId}?propertyId=${lease.propertyId}`}><strong>{lease.tenantName}</strong><small className="table-secondary">{lease.tenantCode}</small></Link></td><td><strong>{lease.propertyTitle}</strong>{lease.amenities?.length > 0 && <small className="table-secondary">{lease.amenities.join(' · ')}</small>}</td><td>{formatDate(lease.startDate)}</td><td>{formatCurrency(lease.monthlyRent)}</td><td><StatusBadge status={lease.status} /></td><td><span className="notice-table-actions"><Link className="notice-table-action notice-table-open" to={`/owner/leases/tenants/${lease.tenantId}?propertyId=${lease.propertyId}`} aria-label={`View ${lease.tenantName} details for ${lease.propertyTitle}`} title="View tenant details"><Eye size={16} /></Link>{lease.status === 'ACTIVE' && <><button type="button" className="button button-small" disabled={busy} onClick={() => { setError(''); setLeaseToEdit(lease) }}>Edit</button><button type="button" className="button button-small button-danger" disabled={busy} onClick={() => setLeaseToEnd(lease)}>End lease</button></>}</span></td></tr>)}
       </DataTable>}
     </Panel>
     {open && <Modal title="Assign a tenant" description="Tenant assignment creates an active lease." onClose={() => { setOpen(false); setTenant(null); setModalError('') }} error={modalError}>
@@ -250,6 +378,19 @@ export function OwnerLeasesPage() {
         <div className="modal-actions"><button type="button" className="button" onClick={() => { setOpen(false); setTenant(null); setModalError('') }}>Cancel</button><button className="button button-primary" disabled={busy || !tenant}>{busy ? <span className="spinner" /> : null}Create lease</button></div>
       </form>
     </Modal>}
+    {leaseToEdit && (
+      <Modal
+        title="Edit lease"
+        description={`${leaseToEdit.propertyTitle} · ${leaseToEdit.tenantName} (${leaseToEdit.tenantCode})`}
+        onClose={() => setLeaseToEdit(null)}
+      >
+        <EditLeaseForm
+          lease={leaseToEdit}
+          onCancel={() => setLeaseToEdit(null)}
+          onSave={(body) => saveLeaseUpdate(leaseToEdit.id, body)}
+        />
+      </Modal>
+    )}
     {leaseToEnd && <ConfirmationDialog title="End this lease?" description={`The lease for ${leaseToEnd.tenantName} at ${leaseToEnd.propertyTitle} will end. Its history will be retained.`} confirmLabel="End lease" onCancel={() => setLeaseToEnd(null)} onConfirm={async () => { await end(leaseToEnd.id); setLeaseToEnd(null) }} />}
   </section>
 }

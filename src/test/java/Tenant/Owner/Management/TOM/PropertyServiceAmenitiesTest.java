@@ -23,8 +23,10 @@ import org.mockito.Mock;
 import org.mockito.Spy;
 import org.mockito.junit.jupiter.MockitoExtension;
 
+import Tenant.Owner.Management.TOM.Constants.LeaseStatus;
 import Tenant.Owner.Management.TOM.Constants.PropertyStatus;
 import Tenant.Owner.Management.TOM.DTO.PropertyRequest;
+import Tenant.Owner.Management.TOM.Entity.Lease;
 import Tenant.Owner.Management.TOM.Entity.Property;
 import Tenant.Owner.Management.TOM.Repository.LeaseRepository;
 import Tenant.Owner.Management.TOM.Repository.MaintenanceRequestRepository;
@@ -85,6 +87,63 @@ class PropertyServiceAmenitiesTest {
 
         assertThrows(IllegalArgumentException.class, () -> propertyService.create(blank, 4L));
         assertThrows(IllegalArgumentException.class, () -> propertyService.create(overlong, 4L));
+        verify(propertyRepository, never()).save(any(Property.class));
+    }
+
+    @Test
+    void updatePropertyRentSyncsActiveLeasesWhenRentChanges() {
+        Property property = new Property();
+        property.setId(12L);
+        property.setOwnerId(4L);
+        property.setRentAmount(new BigDecimal("20000.00"));
+        property.setStatus(PropertyStatus.OCCUPIED);
+
+        Lease activeLease = new Lease();
+        activeLease.setId(9L);
+        activeLease.setProperty(property);
+        activeLease.setMonthlyRent(new BigDecimal("20000.00"));
+        activeLease.setStatus(LeaseStatus.ACTIVE);
+
+        PropertyRequest update = request(List.of("Parking"));
+        update.setRentAmount(new BigDecimal("30000.00"));
+
+        when(propertyRepository.findByIdAndOwnerId(12L, 4L)).thenReturn(Optional.of(property));
+        when(propertyRepository.save(any(Property.class))).thenAnswer(invocation -> invocation.getArgument(0));
+        when(leaseRepository.findByPropertyIdAndStatus(12L, LeaseStatus.ACTIVE)).thenReturn(List.of(activeLease));
+
+        var response = propertyService.updateProperty(12L, 4L, update);
+
+        assertEquals(new BigDecimal("30000.00"), response.getRentAmount());
+        assertEquals(new BigDecimal("30000.00"), activeLease.getMonthlyRent());
+        verify(leaseRepository).saveAll(List.of(activeLease));
+    }
+
+    @Test
+    void updatePropertyWithoutRentChangePreservesCustomLeaseRent() {
+        Property property = new Property();
+        property.setId(12L);
+        property.setOwnerId(4L);
+        property.setRentAmount(new BigDecimal("20000.00"));
+        property.setStatus(PropertyStatus.OCCUPIED);
+
+        PropertyRequest update = request(List.of("Parking", "Gym"));
+        update.setRentAmount(new BigDecimal("20000"));
+
+        when(propertyRepository.findByIdAndOwnerId(12L, 4L)).thenReturn(Optional.of(property));
+        when(propertyRepository.save(any(Property.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+        propertyService.updateProperty(12L, 4L, update);
+
+        verify(leaseRepository, never()).findByPropertyIdAndStatus(12L, LeaseStatus.ACTIVE);
+        verify(leaseRepository, never()).saveAll(any());
+    }
+
+    @Test
+    void updatePropertyRejectsNullOrNonPositiveRent() {
+        PropertyRequest invalid = request(List.of("Parking"));
+        invalid.setRentAmount(BigDecimal.ZERO);
+
+        assertThrows(IllegalArgumentException.class, () -> propertyService.updateProperty(12L, 4L, invalid));
         verify(propertyRepository, never()).save(any(Property.class));
     }
 
