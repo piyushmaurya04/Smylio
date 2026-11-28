@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode, type Ref } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { AlertCircle, AlertTriangle, CheckCircle2, Info, X } from 'lucide-react'
 import { errorMessage } from './api'
@@ -332,8 +332,8 @@ export function ConfirmationDialog({ title, description, confirmLabel, onConfirm
   )
 }
 
-export function Field({ label, id, type = 'text', value, onChange, onBlur, error, hint, required = false, min, step, placeholder, autoComplete }: {
-  label: string; id: string; type?: string; value: string | number; onChange: (value: string) => void; onBlur?: () => void; error?: string; hint?: string; required?: boolean; min?: string | number; step?: string | number; placeholder?: string; autoComplete?: string
+export function Field({ label, id, type = 'text', value, onChange, onBlur, error, hint, required = false, min, step, placeholder, autoComplete, inputRef }: {
+  label: string; id: string; type?: string; value: string | number; onChange: (value: string) => void; onBlur?: () => void; error?: string; hint?: string; required?: boolean; min?: string | number; step?: string | number; placeholder?: string; autoComplete?: string; inputRef?: Ref<HTMLInputElement>
 }) {
-  return <div className="field-group"><label htmlFor={id}>{label}{required && <span className="required-mark"> *</span>}</label><input id={id} type={type} value={value} onChange={(event) => onChange(event.target.value)} onBlur={onBlur} min={min} step={step} placeholder={placeholder} autoComplete={autoComplete} required={required} aria-invalid={Boolean(error)} aria-describedby={error ? `${id}-error` : hint ? `${id}-hint` : undefined} />{error ? <span className="field-error" id={`${id}-error`}>{error}</span> : hint ? <span className="field-help" id={`${id}-hint`}>{hint}</span> : null}</div>
+  return <div className="field-group"><label htmlFor={id}>{label}{required && <span className="required-mark"> *</span>}</label><input ref={inputRef} id={id} type={type} value={value} onChange={(event) => onChange(event.target.value)} onBlur={onBlur} min={min} step={step} placeholder={placeholder} autoComplete={autoComplete} required={required} aria-invalid={Boolean(error)} aria-describedby={error ? `${id}-error` : hint ? `${id}-hint` : undefined} />{error ? <span className="field-error" id={`${id}-error`}>{error}</span> : hint ? <span className="field-help" id={`${id}-hint`}>{hint}</span> : null}</div>
 }

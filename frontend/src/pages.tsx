@@ -1,7 +1,9 @@
-import { useCallback, useEffect, useState, type FormEvent } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type FormEvent } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import axios from 'axios'
 import {
+  ArrowLeft,
+  ArrowRight,
   Building2,
   CalendarDays,
   Check,
@@ -30,7 +32,26 @@ import { TenantDashboardPage, TenantLeaseDetailPage, TenantRentPage } from './te
 import { MaintenanceDetailPage, MaintenancePage } from './maintenance'
 import { NoticeDetailPage, NoticesPage } from './notices'
 
+const ACCOUNT_TYPE_OPTIONS: Array<{ value: Role; title: string; description: string; icon: typeof Home }> = [
+  {
+    value: 'TENANT',
+    title: 'Tenant',
+    description: 'Homes, rent & requests',
+    icon: Home,
+  },
+  {
+    value: 'OWNER',
+    title: 'Owner',
+    description: 'Properties, leases & rent',
+    icon: Building2,
+  },
+]
+
 export function AuthPage({ mode }: { mode: 'login' | 'register' }) {
+  return <AuthPageContent key={mode} mode={mode} />
+}
+
+function AuthPageContent({ mode }: { mode: 'login' | 'register' }) {
   const { signIn, signUp } = useAuth()
   const navigate = useNavigate()
   const [showPassword, setShowPassword] = useState(false)
@@ -38,7 +59,13 @@ export function AuthPage({ mode }: { mode: 'login' | 'register' }) {
   const [error, setError] = useState('')
   const [values, setValues] = useState({ name: '', email: '', password: '', phone: '', role: 'TENANT' as Role })
   const [touched, setTouched] = useState<Record<string, boolean>>({})
-  const [registrationStep, setRegistrationStep] = useState(1)
+  const [registrationStep, setRegistrationStep] = useState<1 | 2>(1)
+  const [stepDirection, setStepDirection] = useState<'idle' | 'forward' | 'backward'>('idle')
+  const [viewportHeight, setViewportHeight] = useState<number | undefined>(undefined)
+  const step1PaneRef = useRef<HTMLDivElement>(null)
+  const step2PaneRef = useRef<HTMLDivElement>(null)
+  const nameInputRef = useRef<HTMLInputElement>(null)
+  const emailInputRef = useRef<HTMLInputElement>(null)
   const registering = mode === 'register'
   const emailValid = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(values.email.trim())
   const passwordBytes = new TextEncoder().encode(values.password).length
@@ -54,12 +81,60 @@ export function AuthPage({ mode }: { mode: 'login' | 'register' }) {
     setError('')
   }
 
+  function goToStep(nextStep: 1 | 2) {
+    if (nextStep === registrationStep) return
+    setError('')
+    setStepDirection(nextStep > registrationStep ? 'forward' : 'backward')
+    setRegistrationStep(nextStep)
+  }
+
+  useLayoutEffect(() => {
+    if (!registering) {
+      setViewportHeight(undefined)
+      return
+    }
+    const activePane = registrationStep === 1 ? step1PaneRef.current : step2PaneRef.current
+    if (!activePane) return
+
+    const syncHeight = () => {
+      const nextHeight = activePane.getBoundingClientRect().height
+      if (nextHeight > 0) {
+        setViewportHeight(nextHeight)
+      }
+    }
+
+    syncHeight()
+
+    if (typeof ResizeObserver === 'undefined') return
+    const observer = new ResizeObserver(syncHeight)
+    observer.observe(activePane)
+    return () => observer.disconnect()
+  }, [registering, registrationStep])
+
+  useEffect(() => {
+    if (!registering || stepDirection === 'idle') return
+    const frameId = window.requestAnimationFrame(() => {
+      if (registrationStep === 2) {
+        emailInputRef.current?.focus({ preventScroll: true })
+      } else {
+        nameInputRef.current?.focus({ preventScroll: true })
+      }
+    })
+    return () => window.cancelAnimationFrame(frameId)
+  }, [registering, registrationStep, stepDirection])
+
+  function handleStepOneSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    setTouched((current) => ({ ...current, name: true }))
+    if (errors.name) return
+    goToStep(2)
+  }
+
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    if (registering && registrationStep === 1) {
+    if (registering && errors.name) {
       setTouched((current) => ({ ...current, name: true }))
-      if (errors.name) return
-      setRegistrationStep(2)
+      goToStep(1)
       return
     }
     setTouched({ name: true, email: true, password: true, phone: true })
@@ -77,6 +152,17 @@ export function AuthPage({ mode }: { mode: 'login' | 'register' }) {
     }
   }
 
+  const passwordField = (
+    <div className="field-group">
+      <label htmlFor="password">Password <span className="required-mark">*</span></label>
+      <div className={`password-wrap ${touched.password && errors.password ? 'field-invalid' : ''}`}>
+        <input id="password" type={showPassword ? 'text' : 'password'} value={values.password} onChange={(event) => update('password', event.target.value)} onBlur={() => setTouched((current) => ({ ...current, password: true }))} autoComplete={registering ? 'new-password' : 'current-password'} required aria-invalid={Boolean(touched.password && errors.password)} aria-describedby={touched.password && errors.password ? 'password-error' : registering ? 'password-help' : undefined} />
+        <button type="button" className="field-icon-button" onClick={() => setShowPassword((current) => !current)} aria-label={showPassword ? 'Hide password' : 'Show password'}>{showPassword ? <EyeOff size={16} /> : <Eye size={16} />}</button>
+      </div>
+      {touched.password && errors.password ? <span className="field-error" id="password-error">{errors.password}</span> : registering ? <span className="field-help" id="password-help">At least 8 characters.</span> : null}
+    </div>
+  )
+
   return (
     <div className="auth-screen">
       <div className="auth-visual">
@@ -89,29 +175,147 @@ export function AuthPage({ mode }: { mode: 'login' | 'register' }) {
       </div>
       <div className="auth-panel-wrap">
         <Link to="/" className="auth-mobile-brand"><img className="auth-brand-logo theme-logo-dark" src="/brand/smylio-logo.png" alt="" /><img className="auth-brand-logo theme-logo-light" src="/brand/smylio-logo-light.png" alt="" /><span>Smylio</span></Link>
-        <section className="auth-panel">
-          <div className="auth-heading"><div className="auth-icon"><LockKeyhole size={18} /></div><p className="eyebrow">{registering ? `CREATE ACCOUNT · STEP ${registrationStep} OF 2` : 'WELCOME BACK'}</p><h2>{registering ? 'Create your account' : 'Sign in to Smylio'}</h2><p>{registering ? registrationStep === 1 ? "Let's start with your full name." : 'Complete your account details.' : 'Use your account credentials to continue.'}</p></div>
-          {error && <InlineError>{error}</InlineError>}
-          <form className="form-stack" onSubmit={submit} noValidate>
-            {registering && registrationStep === 1 && <Field label="Full name" id="name" value={values.name} onChange={(value) => update('name', value)} onBlur={() => setTouched((current) => ({ ...current, name: true }))} error={touched.name ? errors.name : ''} required autoComplete="name" />}
-            {(!registering || registrationStep === 2) && <>
-              <Field label="Email address" id="email" type="email" value={values.email} onChange={(value) => update('email', value)} onBlur={() => setTouched((current) => ({ ...current, email: true }))} error={touched.email ? errors.email : ''} required autoComplete="email" />
-              <div className="field-group">
-                <label htmlFor="password">Password <span className="required-mark">*</span></label>
-                <div className={`password-wrap ${touched.password && errors.password ? 'field-invalid' : ''}`}>
-                  <input id="password" type={showPassword ? 'text' : 'password'} value={values.password} onChange={(event) => update('password', event.target.value)} onBlur={() => setTouched((current) => ({ ...current, password: true }))} autoComplete={registering ? 'new-password' : 'current-password'} required aria-invalid={Boolean(touched.password && errors.password)} aria-describedby={touched.password && errors.password ? 'password-error' : registering ? 'password-help' : undefined} />
-                  <button type="button" className="field-icon-button" onClick={() => setShowPassword((current) => !current)} aria-label={showPassword ? 'Hide password' : 'Show password'}>{showPassword ? <EyeOff size={16} /> : <Eye size={16} />}</button>
-                </div>
-                {touched.password && errors.password ? <span className="field-error" id="password-error">{errors.password}</span> : registering ? <span className="field-help" id="password-help">At least 8 characters.</span> : null}
+        <section className="auth-panel auth-mode-stage">
+          <div className="auth-heading">
+            <div className="auth-heading-kicker">
+              <div className="auth-icon"><LockKeyhole size={16} /></div>
+              <p className="eyebrow">{registering ? `CREATE ACCOUNT · STEP ${registrationStep} OF 2` : 'WELCOME BACK'}</p>
+            </div>
+            <h2>{registering ? 'Create your account' : 'Sign in to Smylio'}</h2>
+            {registering && (
+              <div className="auth-step-progress" aria-hidden="true">
+                <span className={`auth-step-progress-fill ${registrationStep === 2 ? 'is-step-2' : ''}`} />
               </div>
-              {registering && <>
-                <Field label="Phone number" id="phone" type="tel" value={values.phone} onChange={(value) => update('phone', value)} onBlur={() => setTouched((current) => ({ ...current, phone: true }))} error={touched.phone ? errors.phone : ''} required autoComplete="tel" />
-                <div className="field-group"><label htmlFor="role">Account type <span className="required-mark">*</span></label><select id="role" value={values.role} onChange={(event) => update('role', event.target.value as Role)} required><option value="TENANT">Tenant</option><option value="OWNER">Owner</option></select></div>
-              </>}
-            </>}
-            {registering && registrationStep === 2 && <button className="button button-wide" type="button" onClick={() => setRegistrationStep(1)}>Back</button>}
-            <button className="button button-primary button-wide" type="submit" disabled={submitting}>{submitting ? <><span className="spinner" /> {registering ? 'Creating account…' : 'Signing in…'}</> : registering && registrationStep === 1 ? 'Next' : registering ? 'Create account' : 'Sign in'}</button>
-          </form>
+            )}
+            <div className="auth-heading-subtitle-wrap">
+              <p
+                key={registering ? `reg-step-${registrationStep}` : 'login'}
+                className={`auth-heading-subtitle ${registering && stepDirection !== 'idle' ? `is-${stepDirection}` : ''}`}
+              >
+                {registering
+                  ? registrationStep === 1
+                    ? "Let's start with your full name."
+                    : 'Complete your account details.'
+                  : 'Use your account credentials to continue.'}
+              </p>
+            </div>
+          </div>
+          {error && <InlineError>{error}</InlineError>}
+          {registering ? (
+            <div
+              className="auth-step-viewport"
+              style={viewportHeight !== undefined ? { height: `${viewportHeight}px` } : undefined}
+            >
+              <div className={`auth-step-track ${registrationStep === 2 ? 'is-step-2' : ''}`}>
+                <div
+                  ref={step1PaneRef}
+                  className={`auth-step-pane ${registrationStep === 1 ? 'is-active' : ''}`}
+                  aria-hidden={registrationStep !== 1}
+                >
+                  <form className="form-stack" onSubmit={handleStepOneSubmit} noValidate>
+                    <Field
+                      label="Full name"
+                      id="name"
+                      value={values.name}
+                      onChange={(value) => update('name', value)}
+                      onBlur={() => setTouched((current) => ({ ...current, name: true }))}
+                      error={touched.name ? errors.name : ''}
+                      required
+                      autoComplete="name"
+                      inputRef={nameInputRef}
+                    />
+                    <button className="button button-primary button-wide" type="submit" disabled={submitting}>
+                      Next <ArrowRight size={15} aria-hidden="true" />
+                    </button>
+                  </form>
+                </div>
+                <div
+                  ref={step2PaneRef}
+                  className={`auth-step-pane ${registrationStep === 2 ? 'is-active' : ''}`}
+                  aria-hidden={registrationStep !== 2}
+                >
+                  <form className="form-stack" onSubmit={submit} noValidate>
+                    <div className="auth-fields-pair">
+                      <Field
+                        label="Email address"
+                        id="email"
+                        type="email"
+                        value={values.email}
+                        onChange={(value) => update('email', value)}
+                        onBlur={() => setTouched((current) => ({ ...current, email: true }))}
+                        error={touched.email ? errors.email : ''}
+                        required
+                        autoComplete="email"
+                        inputRef={emailInputRef}
+                      />
+                      <Field
+                        label="Phone number"
+                        id="phone"
+                        type="tel"
+                        value={values.phone}
+                        onChange={(value) => update('phone', value)}
+                        onBlur={() => setTouched((current) => ({ ...current, phone: true }))}
+                        error={touched.phone ? errors.phone : ''}
+                        required
+                        autoComplete="tel"
+                      />
+                    </div>
+                    {passwordField}
+                    <div className="field-group">
+                      <span id="role-group-label" className="field-group-label">Account type <span className="required-mark">*</span></span>
+                      <div className="role-radio-grid" role="radiogroup" aria-labelledby="role-group-label">
+                        {ACCOUNT_TYPE_OPTIONS.map((option) => {
+                          const Icon = option.icon
+                          const selected = values.role === option.value
+                          return (
+                            <label
+                              key={option.value}
+                              className={`role-radio-card ${selected ? 'is-selected' : ''}`}
+                            >
+                              <input
+                                type="radio"
+                                name="role"
+                                value={option.value}
+                                checked={selected}
+                                onChange={() => update('role', option.value)}
+                                className="role-radio-input"
+                              />
+                              <span className="role-radio-icon" aria-hidden="true">
+                                <Icon size={15} />
+                              </span>
+                              <span className="role-radio-copy">
+                                <strong className="role-radio-title">{option.title}</strong>
+                                <span className="role-radio-desc">{option.description}</span>
+                              </span>
+                              <span className="role-radio-indicator" aria-hidden="true">
+                                <span className="role-radio-dot" />
+                              </span>
+                            </label>
+                          )
+                        })}
+                      </div>
+                    </div>
+                    <div className="auth-step-actions">
+                      <button className="button" type="button" disabled={submitting} onClick={() => goToStep(1)}>
+                        <ArrowLeft size={15} aria-hidden="true" /> Back
+                      </button>
+                      <button className="button button-primary" type="submit" disabled={submitting}>
+                        {submitting ? <><span className="spinner" /> Creating account…</> : 'Create account'}
+                      </button>
+                    </div>
+                  </form>
+                </div>
+              </div>
+            </div>
+          ) : (
+            <form className="form-stack" onSubmit={submit} noValidate>
+              <Field label="Email address" id="email" type="email" value={values.email} onChange={(value) => update('email', value)} onBlur={() => setTouched((current) => ({ ...current, email: true }))} error={touched.email ? errors.email : ''} required autoComplete="email" />
+              {passwordField}
+              <button className="button button-primary button-wide" type="submit" disabled={submitting}>
+                {submitting ? <><span className="spinner" /> Signing in…</> : 'Sign in'}
+              </button>
+            </form>
+          )}
           <p className="auth-switch">{registering ? 'Already registered?' : 'New to Smylio?'} <Link to={registering ? '/login' : '/register'}>{registering ? 'Sign in' : 'Create an account'}</Link></p>
         </section>
       </div>
