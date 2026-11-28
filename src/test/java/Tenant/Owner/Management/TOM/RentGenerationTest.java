@@ -1,7 +1,11 @@
 package Tenant.Owner.Management.TOM;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -11,6 +15,11 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.List;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -18,6 +27,11 @@ import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.Spy;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.dao.DataAccessResourceFailureException;
+import org.springframework.transaction.TransactionStatus;
+import org.springframework.transaction.support.SimpleTransactionStatus;
+import org.springframework.transaction.support.TransactionCallback;
+import org.springframework.transaction.support.TransactionOperations;
 
 import Tenant.Owner.Management.TOM.Constants.LeaseStatus;
 import Tenant.Owner.Management.TOM.Entity.Lease;
@@ -91,9 +105,119 @@ class RentGenerationTest {
         verify(leaseRepository, never()).findByStatus(LeaseStatus.ACTIVE);
     }
 
+    @Test
+    void dailyRentJobProcessesMultipleLeasesInSeparateTransactionsConcurrently() {
+        ExecutorService executor = Executors.newFixedThreadPool(4);
+        AtomicInteger txExecutions = new AtomicInteger();
+        Set<String> workerThreads = ConcurrentHashMap.newKeySet();
+        TransactionOperations trackingTx = new TransactionOperations() {
+            @Override
+            public <T> T execute(TransactionCallback<T> action) {
+                txExecutions.incrementAndGet();
+                workerThreads.add(Thread.currentThread().getName());
+                return action.doInTransaction(new SimpleTransactionStatus());
+            }
+        };
+
+        try {
+            RentService parallelService = new RentService(
+                    rentPaymentRepository, leaseRepository, userRepository, clock, executor, trackingTx);
+
+            Lease lease1 = lease(101L, LocalDate.now(clock).minusMonths(1));
+            Lease lease2 = lease(102L, LocalDate.now(clock).minusMonths(1));
+            Lease lease3 = lease(103L, LocalDate.now(clock));
+
+            when(leaseRepository.findByStatus(LeaseStatus.ACTIVE)).thenReturn(List.of(lease1, lease2, lease3));
+            when(rentPaymentRepository.existsByLeaseIdAndForMonth(101L, "2026-02")).thenReturn(false);
+            when(rentPaymentRepository.existsByLeaseIdAndForMonth(102L, "2026-02")).thenReturn(false);
+            when(rentPaymentRepository.findByLeaseIdOrderByDueDateDesc(101L)).thenReturn(List.of());
+            when(rentPaymentRepository.findByLeaseIdOrderByDueDateDesc(102L)).thenReturn(List.of());
+            when(rentPaymentRepository.findByLeaseIdOrderByDueDateDesc(103L)).thenReturn(List.of());
+
+            RentService.RentGenerationResult result = parallelService.runDailyRentJob();
+
+            assertEquals(3, result.leasesChecked());
+            assertEquals(2, result.rentRecordsCreated());
+            assertEquals(3, txExecutions.get());
+            verify(rentPaymentRepository, times(2)).save(any());
+            assertTrue(workerThreads.stream().noneMatch(t -> t.equals(Thread.currentThread().getName())));
+        } finally {
+            executor.shutdownNow();
+        }
+    }
+
+    @Test
+    void dailyRentJobIsolatesSingleLeaseFailureSoHealthyLeasesCommit() {
+        ExecutorService executor = Executors.newFixedThreadPool(2);
+        TransactionOperations passthroughTx = new TransactionOperations() {
+            @Override
+            public <T> T execute(TransactionCallback<T> action) {
+                return action.doInTransaction(new SimpleTransactionStatus());
+            }
+        };
+
+        try {
+            RentService parallelService = new RentService(
+                    rentPaymentRepository, leaseRepository, userRepository, clock, executor, passthroughTx);
+
+            Lease failingLease = lease(201L, LocalDate.now(clock).minusMonths(1));
+            Lease healthyLease = lease(202L, LocalDate.now(clock).minusMonths(1));
+
+            when(leaseRepository.findByStatus(LeaseStatus.ACTIVE)).thenReturn(List.of(failingLease, healthyLease));
+            when(rentPaymentRepository.existsByLeaseIdAndForMonth(201L, "2026-02"))
+                    .thenThrow(new DataAccessResourceFailureException("Simulated lease error"));
+            when(rentPaymentRepository.existsByLeaseIdAndForMonth(202L, "2026-02")).thenReturn(false);
+            when(rentPaymentRepository.findByLeaseIdOrderByDueDateDesc(202L)).thenReturn(List.of());
+
+            RentService.RentGenerationResult result = parallelService.runDailyRentJob();
+
+            assertEquals(2, result.leasesChecked());
+            assertEquals(1, result.rentRecordsCreated());
+            verify(rentPaymentRepository, times(1)).save(any());
+        } finally {
+            executor.shutdownNow();
+        }
+    }
+
+    @Test
+    void generateRentForOwnerPropagatesUnwrappedFailureAfterSettlingAllFutures() {
+        ExecutorService executor = Executors.newFixedThreadPool(2);
+        TransactionOperations passthroughTx = new TransactionOperations() {
+            @Override
+            public <T> T execute(TransactionCallback<T> action) {
+                return action.doInTransaction(new SimpleTransactionStatus());
+            }
+        };
+
+        try {
+            RentService parallelService = new RentService(
+                    rentPaymentRepository, leaseRepository, userRepository, clock, executor, passthroughTx);
+
+            Lease failingLease = lease(301L, LocalDate.now(clock).minusMonths(1));
+            Lease healthyLease = lease(302L, LocalDate.now(clock).minusMonths(1));
+
+            when(leaseRepository.findByProperty_OwnerIdAndStatus(24L, LeaseStatus.ACTIVE))
+                    .thenReturn(List.of(failingLease, healthyLease));
+            when(rentPaymentRepository.existsByLeaseIdAndForMonth(301L, "2026-02"))
+                    .thenThrow(new DataAccessResourceFailureException("Owner lease error"));
+            when(rentPaymentRepository.existsByLeaseIdAndForMonth(302L, "2026-02")).thenReturn(false);
+            when(rentPaymentRepository.findByLeaseIdOrderByDueDateDesc(302L)).thenReturn(List.of());
+
+            assertThrows(DataAccessResourceFailureException.class,
+                    () -> parallelService.generateRentForOwner(24L));
+            verify(rentPaymentRepository, times(1)).save(any());
+        } finally {
+            executor.shutdownNow();
+        }
+    }
+
     private Lease lease(LocalDate startDate) {
+        return lease(12L, startDate);
+    }
+
+    private Lease lease(Long id, LocalDate startDate) {
         Lease lease = new Lease();
-        lease.setId(12L);
+        lease.setId(id);
         lease.setStartDate(startDate);
         lease.setMonthlyRent(new BigDecimal("18000.00"));
         lease.setFineGraceDays(5);
