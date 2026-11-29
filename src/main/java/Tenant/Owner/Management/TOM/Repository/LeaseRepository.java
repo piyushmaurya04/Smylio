@@ -14,6 +14,8 @@ public interface LeaseRepository extends JpaRepository<Lease, Long> {
 
     boolean existsByPropertyIdAndStatus(Long propertyId, LeaseStatus status);
 
+    List<Lease> findByPropertyIdAndStatus(Long propertyId, LeaseStatus status);
+
     boolean existsByPropertyId(Long propertyId);
 
     List<Lease> findByProperty_OwnerId(Long ownerId);

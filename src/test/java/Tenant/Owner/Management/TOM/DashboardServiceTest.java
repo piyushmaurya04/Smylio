@@ -9,12 +9,17 @@ import static org.mockito.Mockito.when;
 import java.math.BigDecimal;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.dao.DataAccessResourceFailureException;
 import org.springframework.web.server.ResponseStatusException;
 
 import Tenant.Owner.Management.TOM.Constants.LeaseStatus;
@@ -95,7 +100,7 @@ class DashboardServiceTest {
                 List.of(MaintenanceStatus.OPEN, MaintenanceStatus.IN_PROGRESS))).thenReturn(3L);
         when(rentPaymentRepository.countByLease_TenantIdAndStatusIn(4L,
                 List.of(RentStatus.PENDING, RentStatus.LATE, RentStatus.AWAITING_APPROVAL))).thenReturn(1L);
-        when(noticeRepository.findVisibleToTenant(4L, LeaseStatus.ACTIVE)).thenReturn(List.of());
+        when(noticeRepository.countVisibleToTenant(4L, LeaseStatus.ACTIVE)).thenReturn(0L);
 
         var badges = dashboardService.getWorkspaceBadges(4L);
 
@@ -103,6 +108,74 @@ class DashboardServiceTest {
         assertEquals(3, badges.getOwnerOpenTickets());
         assertEquals(1, badges.getTenantPendingRents());
         assertEquals(0, badges.getTenantUnreadNotices());
+    }
+
+    @Test
+    void ownerDashboardExecutesQueriesConcurrentlyAcrossExecutorThreads() {
+        ExecutorService executor = Executors.newFixedThreadPool(3);
+        try {
+            DashboardService asyncService = new DashboardService(
+                    userRepository, leaseRepository, rentPaymentRepository,
+                    maintenanceRequestRepository, noticeRepository, executor);
+            Set<String> workerThreads = ConcurrentHashMap.newKeySet();
+
+            when(userRepository.findById(4L)).thenReturn(Optional.of(user(4L, UserRole.OWNER)));
+            when(leaseRepository.countDistinctTenantsByOwnerIdAndStatus(4L, LeaseStatus.ACTIVE))
+                    .thenAnswer(inv -> {
+                        workerThreads.add(Thread.currentThread().getName());
+                        return 5L;
+                    });
+            when(rentPaymentRepository.sumOutstandingByOwnerIdAndStatusIn(4L,
+                    List.of(RentStatus.PENDING, RentStatus.LATE, RentStatus.AWAITING_APPROVAL)))
+                    .thenAnswer(inv -> {
+                        workerThreads.add(Thread.currentThread().getName());
+                        return new BigDecimal("4200.00");
+                    });
+            when(maintenanceRequestRepository.countByProperty_OwnerIdAndStatusIn(4L,
+                    List.of(MaintenanceStatus.OPEN, MaintenanceStatus.IN_PROGRESS)))
+                    .thenAnswer(inv -> {
+                        workerThreads.add(Thread.currentThread().getName());
+                        return 4L;
+                    });
+
+            var dashboard = asyncService.getOwnerDashboard(4L);
+
+            assertEquals(5L, dashboard.getTenantCount());
+            assertEquals(new BigDecimal("4200.00"), dashboard.getPendingRent());
+            assertEquals(4L, dashboard.getOpenMaintenanceCount());
+            assertEquals(false, workerThreads.isEmpty());
+            assertEquals(true, workerThreads.stream().noneMatch(t -> t.equals(Thread.currentThread().getName())));
+        } finally {
+            executor.shutdownNow();
+        }
+    }
+
+    @Test
+    void workspaceBadgesUnwrapsWorkerExceptionFromCompletionException() {
+        ExecutorService executor = Executors.newFixedThreadPool(4);
+        try {
+            DashboardService asyncService = new DashboardService(
+                    userRepository, leaseRepository, rentPaymentRepository,
+                    maintenanceRequestRepository, noticeRepository, executor);
+            User dualRole = user(4L, UserRole.OWNER);
+            dualRole.addRole(UserRole.TENANT);
+
+            when(userRepository.findById(4L)).thenReturn(Optional.of(dualRole));
+            when(rentPaymentRepository.countByLease_Property_OwnerIdAndStatus(4L, RentStatus.AWAITING_APPROVAL))
+                    .thenReturn(1L);
+            when(maintenanceRequestRepository.countByProperty_OwnerIdAndStatusIn(4L,
+                    List.of(MaintenanceStatus.OPEN, MaintenanceStatus.IN_PROGRESS)))
+                    .thenThrow(new DataAccessResourceFailureException("DB connection dropped"));
+            when(rentPaymentRepository.countByLease_TenantIdAndStatusIn(4L,
+                    List.of(RentStatus.PENDING, RentStatus.LATE, RentStatus.AWAITING_APPROVAL)))
+                    .thenReturn(2L);
+            when(noticeRepository.countVisibleToTenant(4L, LeaseStatus.ACTIVE)).thenReturn(3L);
+
+            assertThrows(DataAccessResourceFailureException.class,
+                    () -> asyncService.getWorkspaceBadges(4L));
+        } finally {
+            executor.shutdownNow();
+        }
     }
 
     private User user(Long id, UserRole role) {

@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
-import { ArrowLeft, ArrowUpRight, Bike, CalendarDays, Camera, Clock3, Copy, CreditCard, Home, LayoutGrid, Mail, MessageCircle, Package, Phone, Receipt, RefreshCw, Send, Snowflake, Sofa, Sparkles, Table2, Tv, Wallet } from 'lucide-react'
+import { ArrowLeft, ArrowUpRight, Bike, CalendarClock, CalendarDays, Camera, Clock3, Copy, CreditCard, Home, LayoutGrid, Mail, MessageCircle, Package, Phone, Receipt, RefreshCw, Send, Snowflake, Sofa, Sparkles, Table2, Tv, Wallet } from 'lucide-react'
 import { api, errorMessage } from './api'
 import { useAuth } from './auth-context'
 import { ConfirmationDialog, DataTable, EmptyState, InlineError, InlineSuccess, InlineWarning, LoadingState, NoticeUnreadDot, PageHeading, Panel, StatCard, StatusBadge } from './components'
-import { formatCurrency, formatDate } from './format'
+import { formatCurrency, formatDate, formatDays } from './format'
 import { markNoticeRead } from './notice-status'
 import type { Lease, Notice, Rent, TenantRents } from './types'
 
@@ -114,7 +114,7 @@ export function TenantDashboardPage() {
       </div>
       <div className="tenant-home-grid">
         <Panel title="My active leases" description="Property details and amenities">
-          {leases.length === 0 ? <EmptyState title="No active lease linked" detail="Your owner will link a property to your tenant code when your lease is ready." /> : <div className="lease-cards">{leases.map((lease) => <Link className="lease-card lease-card-link tenant-active-lease-card" key={lease.id} to={`/tenant/leases/${lease.id}`} aria-label={`View lease ${lease.id} for ${lease.propertyTitle}`}><div className="lease-card-head"><div className="property-symbol"><Home size={17} /></div><StatusBadge status={lease.status} /></div><h3>{lease.propertyTitle}</h3><div className="lease-card-rent"><span>Monthly rent</span><strong>{formatCurrency(lease.monthlyRent)}</strong></div></Link>)}</div>}
+          {leases.length === 0 ? <EmptyState title="No active lease linked" detail="Your owner will link a property to your tenant code when your lease is ready." /> : <div className="lease-cards">{leases.map((lease) => <Link className="lease-card lease-card-link tenant-active-lease-card" key={lease.id} to={`/tenant/leases/${lease.id}`} aria-label={`View lease ${lease.id} for ${lease.propertyTitle}`}><div className="lease-card-head"><div className="property-symbol"><Home size={17} /></div><StatusBadge status={lease.status} /></div><h3>{lease.propertyTitle}</h3><div className="lease-card-rent"><span>Monthly rent</span><strong>{formatCurrency(lease.monthlyRent)}</strong></div><div className="lease-card-next-rent" title={lease.nextRentDate ? `Next rent on ${formatDate(lease.nextRentDate)}` : undefined}><span>Next rent in</span><strong>{formatDays(lease.nextRentInDays)}</strong></div></Link>)}</div>}
         </Panel>
         <Panel title="Recent notices" description="Updates from your property owner" action={<Link className="inline-link" to="/tenant/notices">All notices <ArrowUpRight size={13} /></Link>}>
           {notices.length === 0 ? <EmptyState title="No new notices" detail="Owner announcements will appear here." /> : <div className="notice-list">{notices.slice(0, 4).map((notice) => <Link className="notice-row" key={notice.id} to={`/tenant/notices/${notice.id}`} onClick={() => { if (user) markNoticeRead(user.id, notice.id) }}><div className="notice-date">{user && <NoticeUnreadDot createdAt={notice.createdAt} noticeId={notice.id} userId={user.id} />}{formatDate(notice.createdAt)}</div><strong>{notice.title}</strong><p>{notice.message}</p>{notice.propertyTitle && <small>{notice.propertyTitle}</small>}</Link>)}</div>}
@@ -161,54 +161,63 @@ export function TenantLeaseDetailPage() {
 
   return <section className="page-section tenant-lease-detail-page">
     <PageHeading eyebrow="TENANT PORTAL" title="Lease details" subtitle="View complete details about your lease and property." action={<Link className="button" to="/tenant/overview"><ArrowLeft size={14} /> Back to My home</Link>} />
-    {loading ? <Panel title="Lease details"><LoadingState /></Panel> : error ? <Panel title="Lease details"><InlineError>{error}</InlineError></Panel> : lease ? <article className="tenant-lease-detail surface">
-      <header className="tenant-lease-summary">
-        <div className="tenant-lease-home-icon"><Home size={26} /></div>
-        <div className="tenant-lease-summary-copy">
-          <div className="tenant-lease-name-row"><h2>{lease.propertyTitle}</h2><StatusBadge status={lease.status} /></div>
-          <p>Lease #{lease.id}<span aria-hidden="true">·</span>Started {formatDate(lease.startDate)}</p>
+    {loading ? <Panel title="Lease details"><LoadingState /></Panel> : error ? <Panel title="Lease details"><InlineError>{error}</InlineError></Panel> : lease ? <>
+      <article className="tenant-lease-detail surface">
+        <header className="tenant-lease-summary">
+          <div className="tenant-lease-home-icon"><Home size={26} /></div>
+          <div className="tenant-lease-summary-copy">
+            <div className="tenant-lease-name-row"><h2>{lease.propertyTitle}</h2><StatusBadge status={lease.status} /></div>
+            <p>Lease #{lease.id}<span aria-hidden="true">·</span>Started {formatDate(lease.startDate)}</p>
+          </div>
+        </header>
+        <div className="tenant-lease-metrics">
+          <div className="tenant-lease-metric">
+            <div className="tenant-lease-metric-icon"><Wallet size={23} /></div>
+            <div><span>Monthly rent</span><strong>{formatCurrency(lease.monthlyRent)}</strong><small>Amount to be paid every month</small></div>
+          </div>
+          <div className="tenant-lease-metric">
+            <div className="tenant-lease-metric-icon"><CalendarDays size={23} /></div>
+            <div><span>Lease started date</span><strong>{formatDate(lease.startDate)}</strong></div>
+          </div>
+          <div className="tenant-lease-metric">
+            <div className="tenant-lease-metric-icon"><Clock3 size={23} /></div>
+            <div><span>Fine grace period</span><strong>{lease.fineGraceDays} days</strong><small>Allowed days after due date</small></div>
+          </div>
+          <div className="tenant-lease-metric">
+            <div className="tenant-lease-metric-icon"><Receipt size={23} /></div>
+            <div><span>Fine per day</span><strong>{formatCurrency(lease.finePerDay)}</strong><small>Amount charged per day after grace period</small></div>
+          </div>
+          <div className="tenant-lease-metric tenant-lease-metric-wide">
+            <div className="tenant-lease-metric-icon"><CalendarClock size={23} /></div>
+            <div>
+              <span>Next rent in</span>
+              <strong>{formatDays(lease.nextRentInDays)}</strong>
+              <small>{lease.nextRentDate ? `Scheduled for ${formatDate(lease.nextRentDate)}` : 'Calculated monthly from lease start date'}</small>
+            </div>
+          </div>
         </div>
-      </header>
-      <div className="tenant-lease-metrics">
-        <div className="tenant-lease-metric">
-          <div className="tenant-lease-metric-icon"><Wallet size={23} /></div>
-          <div><span>Monthly rent</span><strong>{formatCurrency(lease.monthlyRent)}</strong><small>Amount to be paid every month</small></div>
+        <section className="tenant-lease-amenities">
+          <h3><LayoutGrid size={22} /> Amenities included</h3>
+          {lease.amenities?.length ? <div className="tenant-lease-amenity-list">{lease.amenities.map((amenity) => {
+            const label = amenity.toLowerCase()
+            const Icon = label.includes('ac') || label.includes('air') ? Snowflake
+              : label.includes('bike') || label.includes('parking') ? Bike
+                : label.includes('sofa') ? Sofa
+                  : label.includes('table') ? Table2
+                    : label.includes('tv') || label.includes('television') ? Tv
+                      : Package
+            return <span key={amenity}><Icon size={16} />{amenity}</span>
+          })}</div> : <p className="tenant-lease-no-amenities">No amenities listed</p>}
+        </section>
+      </article>
+      <Panel title="Owner details" description={`Property owner for ${lease.propertyTitle}`}>
+        <div className="owner-tenant-contact">
+          <div><span>Name</span><strong>{lease.ownerName}</strong></div>
+          <div><span>Email</span>{lease.ownerEmail ? <a href={`mailto:${lease.ownerEmail}`}><Mail size={15} />{lease.ownerEmail}</a> : <strong>Not provided</strong>}</div>
+          <div><span>Phone</span>{lease.ownerPhone ? <a href={`tel:${lease.ownerPhone}`}><Phone size={15} />{lease.ownerPhone}</a> : <strong>Not provided</strong>}</div>
         </div>
-        <div className="tenant-lease-metric">
-          <div className="tenant-lease-metric-icon"><CalendarDays size={23} /></div>
-          <div><span>Lease started date</span><strong>{formatDate(lease.startDate)}</strong></div>
-        </div>
-        <div className="tenant-lease-metric">
-          <div className="tenant-lease-metric-icon"><Clock3 size={23} /></div>
-          <div><span>Fine grace period</span><strong>{lease.fineGraceDays} days</strong><small>Allowed days after due date</small></div>
-        </div>
-        <div className="tenant-lease-metric">
-          <div className="tenant-lease-metric-icon"><Receipt size={23} /></div>
-          <div><span>Fine per day</span><strong>{formatCurrency(lease.finePerDay)}</strong><small>Amount charged per day after grace period</small></div>
-        </div>
-      </div>
-      <section className="tenant-lease-amenities">
-        <h3><LayoutGrid size={22} /> Amenities included</h3>
-        {lease.amenities?.length ? <div className="tenant-lease-amenity-list">{lease.amenities.map((amenity) => {
-          const label = amenity.toLowerCase()
-          const Icon = label.includes('ac') || label.includes('air') ? Snowflake
-            : label.includes('bike') || label.includes('parking') ? Bike
-              : label.includes('sofa') ? Sofa
-                : label.includes('table') ? Table2
-                  : label.includes('tv') || label.includes('television') ? Tv
-                    : Package
-          return <span key={amenity}><Icon size={16} />{amenity}</span>
-        })}</div> : <p className="tenant-lease-no-amenities">No amenities listed</p>}
-      </section>
-      <section className="tenant-lease-owner">
-        <h3>Owner details</h3>
-        <strong>{lease.ownerName}</strong>
-        <div className="tenant-lease-owner-contacts">
-          <a href={`mailto:${lease.ownerEmail}`}><Mail size={15} />{lease.ownerEmail}</a>
-          {lease.ownerPhone && <a href={`tel:${lease.ownerPhone}`}><Phone size={15} />{lease.ownerPhone}</a>}
-        </div>
-      </section>
-    </article> : null}
+      </Panel>
+    </> : null}
   </section>
 }
 

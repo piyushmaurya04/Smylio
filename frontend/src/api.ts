@@ -147,8 +147,8 @@ export const api = {
   async createLease(token: string, body: Partial<Lease> & { tenantCode: string }) {
     return (await client(token).post<Lease>('/api/leases', body)).data
   },
-  async updateLease(token: string, lease: Lease) {
-    return (await client(token).put<Lease>(`/api/leases/${lease.id}`, lease)).data
+  async updateLease(token: string, id: number, body: Pick<Lease, 'monthlyRent' | 'fineGraceDays' | 'finePerDay'>) {
+    return (await client(token).put<Lease>(`/api/leases/${id}`, body)).data
   },
   async endLease(token: string, id: number) {
     return (await client(token).put<Lease>(`/api/leases/${id}/end`)).data

@@ -3,6 +3,7 @@ package Tenant.Owner.Management.TOM.Service;
 import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.LocalDate;
+import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -200,6 +201,12 @@ public class LeaseService {
         response.setOwnerPhone(owner.getPhone());
         response.setStartDate(lease.getStartDate());
         response.setEndDate(lease.getEndDate());
+        if (LeaseStatus.ACTIVE == lease.getStatus() && lease.getStartDate() != null) {
+            LocalDate today = LocalDate.now(clock);
+            LocalDate nextRentDate = RentService.nextBillingDate(lease.getStartDate(), today);
+            response.setNextRentDate(nextRentDate);
+            response.setNextRentInDays(ChronoUnit.DAYS.between(today, nextRentDate));
+        }
         response.setMonthlyRent(lease.getMonthlyRent());
         response.setFineGraceDays(lease.getFineGraceDays());
         response.setFinePerDay(lease.getFinePerDay());

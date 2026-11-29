@@ -12,9 +12,19 @@ import java.time.format.DateTimeFormatter;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.NoSuchElementException;
+import java.util.Objects;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.Executor;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.support.TransactionOperations;
+
+import Tenant.Owner.Management.TOM.Config.ConcurrencySupport;
 
 import Tenant.Owner.Management.TOM.Constants.LeaseStatus;
 import Tenant.Owner.Management.TOM.Constants.PaymentMethod;
@@ -33,6 +43,7 @@ import org.springframework.web.server.ResponseStatusException;
 @Service
 public class RentService {
 
+    private static final Logger logger = LoggerFactory.getLogger(RentService.class);
     private static final DateTimeFormatter MONTH_FMT = DateTimeFormatter.ofPattern("yyyy-MM");
     private static final List<RentStatus> PAYABLE_STATUSES = List.of(
             RentStatus.PENDING, RentStatus.LATE);
@@ -41,13 +52,27 @@ public class RentService {
     private final LeaseRepository leaseRepository;
     private final UserRepository userRepository;
     private final Clock clock;
+    private final Executor rentTaskExecutor;
+    private final TransactionOperations transactionOperations;
 
     public RentService(RentPaymentRepository rentPaymentRepository, LeaseRepository leaseRepository,
             UserRepository userRepository, Clock clock) {
+        this(rentPaymentRepository, leaseRepository, userRepository, clock,
+                Runnable::run, TransactionOperations.withoutTransaction());
+    }
+
+    @Autowired
+    public RentService(RentPaymentRepository rentPaymentRepository, LeaseRepository leaseRepository,
+            UserRepository userRepository, Clock clock,
+            @Qualifier("rentTaskExecutor") Executor rentTaskExecutor,
+            TransactionOperations transactionOperations) {
         this.leaseRepository = leaseRepository;
         this.rentPaymentRepository = rentPaymentRepository;
         this.userRepository = userRepository;
         this.clock = clock;
+        this.rentTaskExecutor = Objects.requireNonNullElse(rentTaskExecutor, Runnable::run);
+        this.transactionOperations = Objects.requireNonNullElse(
+                transactionOperations, TransactionOperations.withoutTransaction());
     }
 
     @Transactional
@@ -97,6 +122,17 @@ public class RentService {
         return generated;
     }
 
+    public static LocalDate nextBillingDate(LocalDate startDate, LocalDate asOf) {
+        if (startDate == null || asOf == null) {
+            throw new IllegalArgumentException("startDate and asOf are required");
+        }
+        long cycle = Math.max(1L, ChronoUnit.MONTHS.between(startDate, asOf));
+        while (!startDate.plusMonths(cycle).isAfter(asOf)) {
+            cycle++;
+        }
+        return startDate.plusMonths(cycle);
+    }
+
     private int generateCompletedCyclesUpTo(Lease lease, LocalDate upToDate) {
         LocalDate start = lease.getStartDate();
 
@@ -122,26 +158,54 @@ public class RentService {
         return generated;
     }
 
-    @Transactional
     public RentGenerationResult runDailyRentJob() {
         List<Lease> activeLeases = leaseRepository.findByStatus(LeaseStatus.ACTIVE);
-        return generateRentForLeases(activeLeases);
+        return generateRentForLeases(activeLeases, true);
     }
 
-    @Transactional
     public RentGenerationResult generateRentForOwner(long ownerId) {
         List<Lease> activeLeases = leaseRepository.findByProperty_OwnerIdAndStatus(
                 ownerId, LeaseStatus.ACTIVE);
-        return generateRentForLeases(activeLeases);
+        return generateRentForLeases(activeLeases, false);
     }
 
-    private RentGenerationResult generateRentForLeases(List<Lease> activeLeases) {
-        int generated = 0;
-        for (Lease lease : activeLeases) {
-            generated += generateRentForLease(lease);
-            applyFinesForLease(lease);
+    private RentGenerationResult generateRentForLeases(List<Lease> activeLeases, boolean isolateFailures) {
+        if (activeLeases.isEmpty()) {
+            return new RentGenerationResult(0, 0);
         }
+        if (activeLeases.size() == 1) {
+            int generated = processSingleLease(activeLeases.get(0), isolateFailures);
+            return new RentGenerationResult(1, generated);
+        }
+
+        List<CompletableFuture<Integer>> futures = activeLeases.stream()
+                .map(lease -> CompletableFuture.supplyAsync(
+                        () -> processSingleLease(lease, isolateFailures),
+                        rentTaskExecutor))
+                .toList();
+
+        ConcurrencySupport.awaitAll(futures);
+        int generated = futures.stream()
+                .mapToInt(CompletableFuture::join)
+                .sum();
         return new RentGenerationResult(activeLeases.size(), generated);
+    }
+
+    private int processSingleLease(Lease lease, boolean isolateFailures) {
+        try {
+            Integer generated = transactionOperations.execute(status -> {
+                int created = generateRentForLease(lease);
+                applyFinesForLease(lease);
+                return created;
+            });
+            return generated != null ? generated : 0;
+        } catch (RuntimeException ex) {
+            if (!isolateFailures) {
+                throw ex;
+            }
+            logger.error("Failed rent generation for leaseId={}: {}", lease.getId(), ex.getMessage(), ex);
+            return 0;
+        }
     }
 
     public record RentGenerationResult(int leasesChecked, int rentRecordsCreated) {}

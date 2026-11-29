@@ -11,23 +11,19 @@ import {
   Home,
   LogOut,
   Menu,
-  Moon,
   MoreHorizontal,
   Settings,
   Sparkles,
-  Sun,
   Users,
   Wrench,
   X,
 } from 'lucide-react'
 import { useAuth } from './auth-context'
-import { ConfirmationDialog, InlineSuccess, LoadingState } from './components'
+import { ConfirmationDialog, InlineSuccess, LoadingState, ThemeToggle } from './components'
 import { WorkspaceActivationPage } from './WorkspaceActivationPage'
 import type { Role } from './types'
 import { AuthPage, DashboardPage, LeasesPage, MaintenanceDetailPage, MaintenancePage, NoticeDetailPage, NoticesPage, OwnerTenantDetailPage, ProfilePage, PropertiesPage, RentPage, TenantLeaseDetailPage } from './pages'
 import { FaqPage } from './faq'
-
-type Theme = 'dark' | 'light'
 
 interface NavItem {
   to: string
@@ -91,7 +87,6 @@ const tenantNavSections: NavSection[] = [
 
 function AuthenticatedLayout() {
   const { user, badges, switchRole, signOut } = useAuth()
-  const [theme, setTheme] = useState<Theme>(() => (localStorage.getItem('tom-theme') as Theme) || 'dark')
   const [mobileOpen, setMobileOpen] = useState(false)
   const [confirmSignOut, setConfirmSignOut] = useState(false)
   const [workspaceExpanded, setWorkspaceExpanded] = useState(false)
@@ -128,11 +123,6 @@ function AuthenticatedLayout() {
     }
     prevRoleRef.current = user?.role
   }, [user?.role])
-
-  useEffect(() => {
-    document.documentElement.dataset.theme = theme
-    localStorage.setItem('tom-theme', theme)
-  }, [theme])
 
   useEffect(() => {
     function handleClickOutside(event: MouseEvent) {
@@ -502,14 +492,7 @@ function AuthenticatedLayout() {
               </button>
             )}
 
-            <button
-              className="icon-button theme-toggle"
-              aria-label={`Switch to ${theme === 'dark' ? 'light' : 'dark'} theme`}
-              title={`Switch to ${theme === 'dark' ? 'light' : 'dark'} theme`}
-              onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')}
-            >
-              {theme === 'dark' ? <Sun size={17} /> : <Moon size={17} />}
-            </button>
+            <ThemeToggle />
             <div className="profile-menu">
               <Link to="/profile" className="profile-link" title="Profile & Account" aria-label="Go to Profile & Account">
                 <span className="profile-avatar">{user.name.slice(0, 1).toUpperCase()}</span>

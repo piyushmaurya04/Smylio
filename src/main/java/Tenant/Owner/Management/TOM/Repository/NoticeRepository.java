@@ -43,6 +43,14 @@ public interface NoticeRepository extends JpaRepository<Notice, Long> {
     List<Notice> findVisibleToTenant(@Param("tenantId") Long tenantId,
             @Param("leaseStatus") LeaseStatus leaseStatus);
 
+    @Query("SELECT COUNT(n) FROM Notice n " +
+            "WHERE n.owner.id IN (SELECT l.property.ownerId FROM Lease l " +
+            "WHERE l.tenant.id = :tenantId AND l.status = :leaseStatus) " +
+            "AND (n.property IS NULL OR n.property.id IN (SELECT l.property.id FROM Lease l " +
+            "WHERE l.tenant.id = :tenantId AND l.status = :leaseStatus))")
+    long countVisibleToTenant(@Param("tenantId") Long tenantId,
+            @Param("leaseStatus") LeaseStatus leaseStatus);
+
     @Query(value = "SELECT n FROM Notice n LEFT JOIN n.property p " +
             "WHERE n.owner.id IN (SELECT l.property.ownerId FROM Lease l " +
             "WHERE l.tenant.id = :tenantId AND l.status = :leaseStatus) " +

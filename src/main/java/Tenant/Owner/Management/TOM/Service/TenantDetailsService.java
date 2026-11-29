@@ -4,6 +4,7 @@ import java.util.List;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.NoSuchElementException;
+import java.util.stream.Collectors;
 
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -52,11 +53,17 @@ public class TenantDetailsService {
         response.setCreatedAt(tenant.getCreatedAt());
         response.setMaintenanceRequestCount(
                 maintenanceRequestRepository.countByTenantIdAndProperty_OwnerId(tenantId, ownerId));
+        Map<Long, Long> countsByProperty = maintenanceRequestRepository
+                .countByTenantAndOwnerGroupedByProperty(tenantId, ownerId)
+                .stream()
+                .collect(Collectors.toMap(
+                        MaintenanceRequestRepository.PropertyMaintenanceCount::getPropertyId,
+                        MaintenanceRequestRepository.PropertyMaintenanceCount::getRequestCount,
+                        Long::sum));
         Map<Long, Long> maintenanceRequestsByProperty = new LinkedHashMap<>();
         leases.stream().map(lease -> lease.getProperty().getId()).distinct().forEach(propertyId ->
                 maintenanceRequestsByProperty.put(propertyId,
-                        maintenanceRequestRepository.countByTenantIdAndPropertyIdAndProperty_OwnerId(
-                                tenantId, propertyId, ownerId)));
+                        countsByProperty.getOrDefault(propertyId, 0L)));
         response.setMaintenanceRequestsByProperty(maintenanceRequestsByProperty);
         User owner = userRepository.findById(ownerId)
                 .orElseThrow(() -> new NoSuchElementException("Property owner not found"));

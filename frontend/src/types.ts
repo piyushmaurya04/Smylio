@@ -51,6 +51,8 @@ export interface Lease {
   ownerPhone?: string | null
   startDate: string
   endDate?: string | null
+  nextRentDate?: string | null
+  nextRentInDays?: number | null
   monthlyRent: number
   fineGraceDays: number
   finePerDay: number
