@@ -50,6 +50,7 @@ const ownerNavSections: NavSection[] = [
     items: [
       { to: '/owner/rent', label: 'Payments', icon: CreditCard },
       { to: '/owner/maintenance', label: 'Maintenance', icon: Wrench },
+      { to: '/owner/notices', label: 'Notices', icon: Bell },
     ],
   },
   {
