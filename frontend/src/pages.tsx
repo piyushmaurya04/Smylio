@@ -24,7 +24,7 @@ import {
 import { api, errorMessage } from './api'
 import { useAuth } from './auth-context'
 import type { Role } from './types'
-import { Field, InlineError, InlineSuccess, LoadingState, Modal, PageHeading, Panel } from './components'
+import { Field, InlineError, InlineSuccess, LoadingState, Modal, PageHeading, Panel, ThemeToggle } from './components'
 import { formatDate } from './format'
 import type { User } from './types'
 import { OwnerDashboardPage, OwnerLeasesPage, OwnerPropertiesPage, OwnerRentPage, OwnerTenantDetailPage } from './owner-pages'
@@ -174,7 +174,10 @@ function AuthPageContent({ mode }: { mode: 'login' | 'register' }) {
         </div>
       </div>
       <div className="auth-panel-wrap">
-        <Link to="/" className="auth-mobile-brand"><img className="auth-brand-logo theme-logo-dark" src="/brand/smylio-logo.png" alt="" /><img className="auth-brand-logo theme-logo-light" src="/brand/smylio-logo-light.png" alt="" /><span>Smylio</span></Link>
+        <div className="auth-panel-topbar">
+          <Link to="/" className="auth-mobile-brand"><img className="auth-brand-logo theme-logo-dark" src="/brand/smylio-logo.png" alt="" /><img className="auth-brand-logo theme-logo-light" src="/brand/smylio-logo-light.png" alt="" /><span>Smylio</span></Link>
+          <ThemeToggle className="auth-theme-toggle" />
+        </div>
         <section className="auth-panel auth-mode-stage">
           <div className="auth-heading">
             <div className="auth-heading-kicker">

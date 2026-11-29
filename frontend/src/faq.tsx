@@ -30,7 +30,7 @@ const faqSections: FaqSection[] = [
       },
       {
         question: 'How do I switch between dark and light appearance?',
-        answer: 'Use the theme button (sun/moon icon) in the top bar to toggle themes. Smylio remembers your selection on this device.',
+        answer: 'Use the theme button (sun/moon icon) in the top bar or on the sign-in screen to toggle themes. Smylio remembers your selection on this device.',
       },
     ],
   },

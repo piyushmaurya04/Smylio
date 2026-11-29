@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState, type ReactNode, type Ref } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
-import { AlertCircle, AlertTriangle, CheckCircle2, Info, X } from 'lucide-react'
+import { AlertCircle, AlertTriangle, CheckCircle2, Info, Moon, Sun, X } from 'lucide-react'
 import { errorMessage } from './api'
 import { isNoticeUnread, NOTICE_READ_EVENT, timeUntilNoticeExpires } from './notice-status'
+import { useTheme } from './theme-context'
 
 export function PageHeading({ eyebrow, title, subtitle, action }: { eyebrow: string; title: string; subtitle?: string; action?: ReactNode }) {
   return <div className="page-heading"><div><p className="eyebrow">{eyebrow}</p><h1>{title}</h1>{subtitle && <p className="page-subtitle">{subtitle}</p>}</div>{action && <div className="page-heading-action">{action}</div>}</div>
@@ -336,4 +337,21 @@ export function Field({ label, id, type = 'text', value, onChange, onBlur, error
   label: string; id: string; type?: string; value: string | number; onChange: (value: string) => void; onBlur?: () => void; error?: string; hint?: string; required?: boolean; min?: string | number; step?: string | number; placeholder?: string; autoComplete?: string; inputRef?: Ref<HTMLInputElement>
 }) {
   return <div className="field-group"><label htmlFor={id}>{label}{required && <span className="required-mark"> *</span>}</label><input ref={inputRef} id={id} type={type} value={value} onChange={(event) => onChange(event.target.value)} onBlur={onBlur} min={min} step={step} placeholder={placeholder} autoComplete={autoComplete} required={required} aria-invalid={Boolean(error)} aria-describedby={error ? `${id}-error` : hint ? `${id}-hint` : undefined} />{error ? <span className="field-error" id={`${id}-error`}>{error}</span> : hint ? <span className="field-help" id={`${id}-hint`}>{hint}</span> : null}</div>
+}
+
+export function ThemeToggle({ className = '' }: { className?: string }) {
+  const { theme, toggleTheme } = useTheme()
+  const nextLabel = `Switch to ${theme === 'dark' ? 'light' : 'dark'} theme`
+
+  return (
+    <button
+      type="button"
+      className={`icon-button theme-toggle ${className}`.trim()}
+      aria-label={nextLabel}
+      title={nextLabel}
+      onClick={toggleTheme}
+    >
+      {theme === 'dark' ? <Sun size={17} /> : <Moon size={17} />}
+    </button>
+  )
 }
