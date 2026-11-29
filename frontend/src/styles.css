@@ -1088,12 +1088,6 @@ td strong { display: block; font-size: 15.4px; font-weight: 600; }
 .tenant-lease-amenity-list span { display: inline-flex; align-items: center; gap: 10px; min-height: 43px; padding: 0 13px; border: 1px solid var(--border-strong); border-radius: 8px; background: var(--surface); color: var(--text); font-size: 15.4px; }
 .tenant-lease-amenity-list svg { color: var(--muted); }
 .tenant-lease-no-amenities { margin: 0 0 0 48px; color: var(--muted); font-size: 15.4px; }
-.tenant-lease-owner { margin-top: 14px; padding: 18px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface-raised); }
-.tenant-lease-owner h3 { margin: 0 0 12px; font-family: Manrope, sans-serif; font-size: 18.2px; }
-.tenant-lease-owner > strong { color: var(--text); font-size: 16.9px; }
-.tenant-lease-owner-contacts { display: flex; flex-wrap: wrap; gap: 16px; margin-top: 10px; }
-.tenant-lease-owner-contacts a { display: inline-flex; align-items: center; gap: 7px; color: var(--muted); font-size: 15.4px; overflow-wrap: anywhere; }
-.tenant-lease-owner-contacts a:hover { color: var(--accent); }
 .lease-card-head { display: flex; align-items: center; justify-content: space-between; }
 .property-symbol, .notice-icon { display: grid; place-items: center; width: 34px; height: 34px; border-radius: 7px; background: var(--surface-soft); color: var(--accent); }
 .lease-card h3 { margin: 13px 0 4px; font-family: Manrope, sans-serif; font-size: 19.5px; }
