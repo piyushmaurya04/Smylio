@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
-import { ArrowLeft, ArrowUpRight, Bike, CalendarDays, Camera, Clock3, Copy, CreditCard, Home, LayoutGrid, Mail, MessageCircle, Package, Phone, Receipt, RefreshCw, Send, Snowflake, Sofa, Sparkles, Table2, Tv, Wallet } from 'lucide-react'
+import { ArrowLeft, ArrowUpRight, Bike, CalendarClock, CalendarDays, Camera, Clock3, Copy, CreditCard, Home, LayoutGrid, Mail, MessageCircle, Package, Phone, Receipt, RefreshCw, Send, Snowflake, Sofa, Sparkles, Table2, Tv, Wallet } from 'lucide-react'
 import { api, errorMessage } from './api'
 import { useAuth } from './auth-context'
 import { ConfirmationDialog, DataTable, EmptyState, InlineError, InlineSuccess, InlineWarning, LoadingState, NoticeUnreadDot, PageHeading, Panel, StatCard, StatusBadge } from './components'
-import { formatCurrency, formatDate } from './format'
+import { formatCurrency, formatDate, formatDays } from './format'
 import { markNoticeRead } from './notice-status'
 import type { Lease, Notice, Rent, TenantRents } from './types'
 
@@ -114,7 +114,7 @@ export function TenantDashboardPage() {
       </div>
       <div className="tenant-home-grid">
         <Panel title="My active leases" description="Property details and amenities">
-          {leases.length === 0 ? <EmptyState title="No active lease linked" detail="Your owner will link a property to your tenant code when your lease is ready." /> : <div className="lease-cards">{leases.map((lease) => <Link className="lease-card lease-card-link tenant-active-lease-card" key={lease.id} to={`/tenant/leases/${lease.id}`} aria-label={`View lease ${lease.id} for ${lease.propertyTitle}`}><div className="lease-card-head"><div className="property-symbol"><Home size={17} /></div><StatusBadge status={lease.status} /></div><h3>{lease.propertyTitle}</h3><div className="lease-card-rent"><span>Monthly rent</span><strong>{formatCurrency(lease.monthlyRent)}</strong></div></Link>)}</div>}
+          {leases.length === 0 ? <EmptyState title="No active lease linked" detail="Your owner will link a property to your tenant code when your lease is ready." /> : <div className="lease-cards">{leases.map((lease) => <Link className="lease-card lease-card-link tenant-active-lease-card" key={lease.id} to={`/tenant/leases/${lease.id}`} aria-label={`View lease ${lease.id} for ${lease.propertyTitle}`}><div className="lease-card-head"><div className="property-symbol"><Home size={17} /></div><StatusBadge status={lease.status} /></div><h3>{lease.propertyTitle}</h3><div className="lease-card-rent"><span>Monthly rent</span><strong>{formatCurrency(lease.monthlyRent)}</strong></div><div className="lease-card-next-rent" title={lease.nextRentDate ? `Next rent on ${formatDate(lease.nextRentDate)}` : undefined}><span>Next rent in</span><strong>{formatDays(lease.nextRentInDays)}</strong></div></Link>)}</div>}
         </Panel>
         <Panel title="Recent notices" description="Updates from your property owner" action={<Link className="inline-link" to="/tenant/notices">All notices <ArrowUpRight size={13} /></Link>}>
           {notices.length === 0 ? <EmptyState title="No new notices" detail="Owner announcements will appear here." /> : <div className="notice-list">{notices.slice(0, 4).map((notice) => <Link className="notice-row" key={notice.id} to={`/tenant/notices/${notice.id}`} onClick={() => { if (user) markNoticeRead(user.id, notice.id) }}><div className="notice-date">{user && <NoticeUnreadDot createdAt={notice.createdAt} noticeId={notice.id} userId={user.id} />}{formatDate(notice.createdAt)}</div><strong>{notice.title}</strong><p>{notice.message}</p>{notice.propertyTitle && <small>{notice.propertyTitle}</small>}</Link>)}</div>}
@@ -185,6 +185,14 @@ export function TenantLeaseDetailPage() {
         <div className="tenant-lease-metric">
           <div className="tenant-lease-metric-icon"><Receipt size={23} /></div>
           <div><span>Fine per day</span><strong>{formatCurrency(lease.finePerDay)}</strong><small>Amount charged per day after grace period</small></div>
+        </div>
+        <div className="tenant-lease-metric tenant-lease-metric-wide">
+          <div className="tenant-lease-metric-icon"><CalendarClock size={23} /></div>
+          <div>
+            <span>Next rent in</span>
+            <strong>{formatDays(lease.nextRentInDays)}</strong>
+            <small>{lease.nextRentDate ? `Scheduled for ${formatDate(lease.nextRentDate)}` : 'Calculated monthly from lease start date'}</small>
+          </div>
         </div>
       </div>
       <section className="tenant-lease-amenities">

@@ -1075,6 +1075,7 @@ td strong { display: block; font-size: 15.4px; font-weight: 600; }
 .tenant-lease-summary-copy > p { display: flex; align-items: center; gap: 10px; margin: 7px 0 0; color: var(--muted); font-size: 16.7px; }
 .tenant-lease-metrics { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; padding: 14px 0 0; }
 .tenant-lease-metric { display: flex; align-items: center; gap: 20px; min-height: 110px; padding: 17px 18px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface-raised); }
+.tenant-lease-metric-wide { grid-column: 1 / -1; }
 .tenant-lease-metric-icon { width: 48px; height: 48px; }
 .tenant-lease-metric > div:last-child { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; min-width: 0; }
 .tenant-lease-metric span { color: var(--muted); font-size: 16.7px; }
@@ -1100,6 +1101,9 @@ td strong { display: block; font-size: 15.4px; font-weight: 600; }
 .lease-card-rent { display: flex; align-items: center; justify-content: space-between; margin-top: 15px; padding-top: 12px; border-top: 1px solid var(--border); }
 .lease-card-rent span { color: var(--muted); font-size: 14px; }
 .lease-card-rent strong { font-family: Manrope, sans-serif; font-size: 19.5px; }
+.lease-card-next-rent { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 7px; }
+.lease-card-next-rent span { color: var(--muted); font-size: 14px; }
+.lease-card-next-rent strong { color: var(--accent); font-family: Manrope, sans-serif; font-size: 15.4px; font-weight: 700; }
 .amenity-list { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 11px; }
 .amenity-list span { padding: 4px 6px; border: 1px solid var(--border); border-radius: 4px; color: var(--muted); font-size: 12.5px; }
 .amenity-list small { color: var(--subtle); font-size: 14px; }

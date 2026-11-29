@@ -1,6 +1,7 @@
 package Tenant.Owner.Management.TOM;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
@@ -13,6 +14,7 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
+import java.util.List;
 import java.util.Optional;
 
 import org.junit.jupiter.api.Test;
@@ -223,8 +225,64 @@ class LeaseServiceTest {
 
         assertEquals(LeaseStatus.ENDED.name(), response.getStatus());
         assertEquals(LocalDate.of(2026, 3, 15), response.getEndDate());
+        assertNull(response.getNextRentDate());
+        assertNull(response.getNextRentInDays());
         assertEquals(PropertyStatus.AVAILABLE, property.getStatus());
         verify(rentService).generateFinalRentOnLeaseEnd(active, LocalDate.of(2026, 3, 15));
+    }
+
+    @Test
+    void activeTenantLeaseIncludesNextRentDateAndCountdownInDays() {
+        Property property = new Property();
+        property.setId(3L);
+        property.setOwnerId(11L);
+        property.setTitle("Flat 3");
+
+        User owner = new User();
+        owner.setId(11L);
+        owner.setName("Owner");
+        owner.setEmail("owner@example.test");
+        owner.setPhone("5550100");
+
+        User tenant = new User();
+        tenant.setId(7L);
+        tenant.setName("Tenant");
+        tenant.setRole(UserRole.TENANT);
+
+        // Clock is fixed at 2026-03-15 IST
+        Lease midCycle = new Lease();
+        midCycle.setId(5L);
+        midCycle.setProperty(property);
+        midCycle.setTenant(tenant);
+        midCycle.setStartDate(LocalDate.of(2026, 1, 20));
+        midCycle.setMonthlyRent(new BigDecimal("15000.00"));
+        midCycle.setFineGraceDays(5);
+        midCycle.setFinePerDay(new BigDecimal("100.00"));
+        midCycle.setStatus(LeaseStatus.ACTIVE);
+
+        // Anniversary is today (2026-03-15) -> next cycle is 2026-04-15 (31 days)
+        Lease anniversaryToday = new Lease();
+        anniversaryToday.setId(6L);
+        anniversaryToday.setProperty(property);
+        anniversaryToday.setTenant(tenant);
+        anniversaryToday.setStartDate(LocalDate.of(2026, 2, 15));
+        anniversaryToday.setMonthlyRent(new BigDecimal("12000.00"));
+        anniversaryToday.setFineGraceDays(5);
+        anniversaryToday.setFinePerDay(new BigDecimal("100.00"));
+        anniversaryToday.setStatus(LeaseStatus.ACTIVE);
+
+        when(userRepository.findById(7L)).thenReturn(Optional.of(tenant));
+        when(userRepository.findAllById(List.of(11L))).thenReturn(List.of(owner));
+        when(leaseRepository.findTenantLeasesWithDetails(7L, LeaseStatus.ACTIVE))
+                .thenReturn(List.of(midCycle, anniversaryToday));
+
+        var responses = leaseService.getMyActiveLeases(7L);
+
+        assertEquals(2, responses.size());
+        assertEquals(LocalDate.of(2026, 3, 20), responses.get(0).getNextRentDate());
+        assertEquals(5L, responses.get(0).getNextRentInDays());
+        assertEquals(LocalDate.of(2026, 4, 15), responses.get(1).getNextRentDate());
+        assertEquals(31L, responses.get(1).getNextRentInDays());
     }
 
     @Test

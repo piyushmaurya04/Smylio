@@ -23,6 +23,8 @@ public class LeaseResponse {
 
     private LocalDate startDate;
     private LocalDate endDate;
+    private LocalDate nextRentDate;
+    private Long nextRentInDays;
     private BigDecimal monthlyRent;
     private Integer fineGraceDays;
     private BigDecimal finePerDay;

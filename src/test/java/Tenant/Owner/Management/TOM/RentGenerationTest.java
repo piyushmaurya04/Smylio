@@ -230,6 +230,21 @@ class RentGenerationTest {
         }
     }
 
+    @Test
+    void nextBillingDateHandlesAnniversaryMonthEndClampingAndFutureStart() {
+        assertEquals(LocalDate.of(2026, 3, 20),
+                RentService.nextBillingDate(LocalDate.of(2026, 1, 20), LocalDate.of(2026, 3, 15)));
+        // On anniversary day itself, that cycle is already due, so next rent moves to next month
+        assertEquals(LocalDate.of(2026, 4, 15),
+                RentService.nextBillingDate(LocalDate.of(2026, 2, 15), LocalDate.of(2026, 3, 15)));
+        // Month-end clamping keeps original anchor day for subsequent 31-day months
+        assertEquals(LocalDate.of(2026, 3, 31),
+                RentService.nextBillingDate(LocalDate.of(2026, 1, 31), LocalDate.of(2026, 2, 28)));
+        // Future start date still bills one month after start
+        assertEquals(LocalDate.of(2027, 1, 10),
+                RentService.nextBillingDate(LocalDate.of(2026, 12, 10), LocalDate.of(2026, 11, 29)));
+    }
+
     private Lease lease(LocalDate startDate) {
         return lease(12L, startDate);
     }

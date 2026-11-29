@@ -122,6 +122,17 @@ public class RentService {
         return generated;
     }
 
+    public static LocalDate nextBillingDate(LocalDate startDate, LocalDate asOf) {
+        if (startDate == null || asOf == null) {
+            throw new IllegalArgumentException("startDate and asOf are required");
+        }
+        long cycle = Math.max(1L, ChronoUnit.MONTHS.between(startDate, asOf));
+        while (!startDate.plusMonths(cycle).isAfter(asOf)) {
+            cycle++;
+        }
+        return startDate.plusMonths(cycle);
+    }
+
     private int generateCompletedCyclesUpTo(Lease lease, LocalDate upToDate) {
         LocalDate start = lease.getStartDate();
 
