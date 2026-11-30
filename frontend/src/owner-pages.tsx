@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
-import { ArrowLeft, ArrowUpRight, CalendarDays, Check, CircleDollarSign, Eye, Mail, Phone, Plus, RefreshCw, Search, Sparkles, Trash2, Wrench, X } from 'lucide-react'
+import { ArrowLeft, ArrowUpRight, Bell, CalendarDays, Check, CircleDollarSign, Eye, Mail, Phone, Plus, RefreshCw, Search, Sparkles, Trash2, Wrench, X } from 'lucide-react'
 import { api, errorMessage } from './api'
 import { useAuth } from './auth-context'
 import { ConfirmationDialog, DataTable, EmptyState, Field, InlineError, InlineSuccess, InlineWarning, LoadingState, Modal, PageHeading, Panel, StatCard, StatusBadge } from './components'
@@ -104,7 +104,7 @@ export function OwnerDashboardPage() {
           </DataTable>}
         </Panel>
         <Panel title="Quick links" description="Common owner tasks">
-          <div className="quick-links"><Link to="/owner/properties"><Building2Icon /> Add or update a property <ArrowUpRight size={14} /></Link><Link to="/owner/leases"><Search size={16} /> Find a tenant and assign a lease <ArrowUpRight size={14} /></Link><Link to="/owner/maintenance"><Wrench size={16} /> Review maintenance requests <ArrowUpRight size={14} /></Link></div>
+          <div className="quick-links"><Link to="/owner/properties"><Building2Icon /> Add or update a property <ArrowUpRight size={14} /></Link><Link to="/owner/leases"><Search size={16} /> Find a tenant and assign a lease <ArrowUpRight size={14} /></Link><Link to="/owner/maintenance"><Wrench size={16} /> Review maintenance requests <ArrowUpRight size={14} /></Link><Link to="/owner/notices"><Bell size={16} /> Post or manage notices <ArrowUpRight size={14} /></Link></div>
         </Panel>
       </div>
     </>}
