@@ -28,6 +28,9 @@ import org.springframework.transaction.annotation.Transactional;
 
 @Service
 public class LeaseService {
+    private static final int MAX_BACKDATED_LEASE_YEARS = 5;
+    private static final int MAX_FUTURE_LEASE_YEARS = 1;
+
     private final LeaseRepository leaseRepository;
     private final PropertyRepository propertyRepository;
     private final UserRepository userRepository;
@@ -57,6 +60,13 @@ public class LeaseService {
         validateLeaseTerms(request.getMonthlyRent(), request.getFineGraceDays(), request.getFinePerDay());
         if (request.getStartDate() == null) {
             throw new IllegalArgumentException("startDate is required");
+        }
+        LocalDate today = LocalDate.now(clock);
+        if (request.getStartDate().isBefore(today.minusYears(MAX_BACKDATED_LEASE_YEARS))
+                || request.getStartDate().isAfter(today.plusYears(MAX_FUTURE_LEASE_YEARS))) {
+            throw new IllegalArgumentException(
+                    "startDate must be within " + MAX_BACKDATED_LEASE_YEARS + " years in the past and "
+                            + MAX_FUTURE_LEASE_YEARS + " year in the future");
         }
 
         Property property = propertyRepository.findByIdAndOwnerIdForUpdate(request.getPropertyId(), ownerId)

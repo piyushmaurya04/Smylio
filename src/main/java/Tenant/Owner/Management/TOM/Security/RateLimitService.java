@@ -1,7 +1,11 @@
 package Tenant.Owner.Management.TOM.Security;
 
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.time.Duration;
 import java.util.Collections;
+import java.util.HexFormat;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
@@ -14,7 +18,10 @@ import io.github.bucket4j.Bucket;
 @Service
 public class RateLimitService {
     private static final int MAX_TRACKED_KEYS = 10_000;
+    private static final int MAX_RAW_KEY_PART_LENGTH = 64;
     private static final int TENANT_SEARCH_PER_MINUTE = 20;
+    private static final int LEASE_CREATION_PER_MINUTE = 10;
+    private static final int RENT_GENERATION_PER_MINUTE = 10;
     private static final int LOGIN_PER_IP_PER_MINUTE = 20;
     private static final int LOGIN_PER_EMAIL_PER_MINUTE = 10;
     private static final int REGISTER_PER_IP_PER_MINUTE = 30;
@@ -39,103 +46,91 @@ public class RateLimitService {
             });
 
     public void consumeTenantSearch(Long ownerId) {
-        Bucket bucket = buckets.computeIfAbsent(
-                "tenant-search:" + ownerId,
-                ignored -> newBucket(TENANT_SEARCH_PER_MINUTE, Duration.ofMinutes(1)));
-        if (!bucket.tryConsume(1)) {
-            throw new RateLimitExceededException("Too many tenant searches. Please wait a minute and try again.");
-        }
+        consumeLimit("tenant-search:" + ownerId, TENANT_SEARCH_PER_MINUTE, Duration.ofMinutes(1),
+                "Too many tenant searches. Please wait a minute and try again.");
+    }
+
+    public void consumeLeaseCreation(Long ownerId) {
+        consumeLimit("lease-create:" + ownerId, LEASE_CREATION_PER_MINUTE, Duration.ofMinutes(1),
+                "Too many lease creation attempts. Please wait a minute and try again.");
+    }
+
+    public void consumeRentGeneration(Long ownerId) {
+        consumeLimit("rent-generate:" + ownerId, RENT_GENERATION_PER_MINUTE, Duration.ofMinutes(1),
+                "Too many rent generation requests. Please wait a minute and try again.");
     }
 
     public void consumeLoginAttempt(String clientIp, String normalizedEmail) {
-        String ipKey = "login-ip:" + (clientIp == null || clientIp.isBlank() ? "unknown" : clientIp);
-        Bucket ipBucket = buckets.computeIfAbsent(
-                ipKey,
-                ignored -> newBucket(LOGIN_PER_IP_PER_MINUTE, Duration.ofMinutes(1)));
-        if (!ipBucket.tryConsume(1)) {
-            throw new RateLimitExceededException("Too many login attempts from this address. Please wait and try again.");
-        }
+        consumeLimit("login-ip:" + boundedIpKeyPart(clientIp), LOGIN_PER_IP_PER_MINUTE, Duration.ofMinutes(1),
+                "Too many login attempts from this address. Please wait and try again.");
 
         if (normalizedEmail != null && !normalizedEmail.isBlank()) {
-            Bucket emailBucket = buckets.computeIfAbsent(
-                    "login-email:" + normalizedEmail,
-                    ignored -> newBucket(LOGIN_PER_EMAIL_PER_MINUTE, Duration.ofMinutes(1)));
-            if (!emailBucket.tryConsume(1)) {
-                throw new RateLimitExceededException("Too many login attempts for this email. Please wait and try again.");
-            }
+            consumeLimit("login-email:" + sha256Hex(normalizedEmail), LOGIN_PER_EMAIL_PER_MINUTE, Duration.ofMinutes(1),
+                    "Too many login attempts for this email. Please wait and try again.");
         }
     }
 
     public void consumeRegisterAttempt(String clientIp, String normalizedEmail) {
-        String ipKey = "register-ip:" + (clientIp == null || clientIp.isBlank() ? "unknown" : clientIp);
-        Bucket ipBucket = buckets.computeIfAbsent(
-                ipKey,
-                ignored -> newBucket(REGISTER_PER_IP_PER_MINUTE, Duration.ofMinutes(1)));
-        if (!ipBucket.tryConsume(1)) {
-            throw new RateLimitExceededException("Too many registration attempts from this address. Please wait and try again.");
-        }
+        consumeLimit("register-ip:" + boundedIpKeyPart(clientIp), REGISTER_PER_IP_PER_MINUTE, Duration.ofMinutes(1),
+                "Too many registration attempts from this address. Please wait and try again.");
 
         if (normalizedEmail != null && !normalizedEmail.isBlank()) {
-            Bucket emailBucket = buckets.computeIfAbsent(
-                    "register-email:" + normalizedEmail,
-                    ignored -> newBucket(REGISTER_PER_EMAIL_PER_MINUTE, Duration.ofMinutes(1)));
-            if (!emailBucket.tryConsume(1)) {
-                throw new RateLimitExceededException("Too many registration attempts for this email. Please wait and try again.");
-            }
+            consumeLimit("register-email:" + sha256Hex(normalizedEmail), REGISTER_PER_EMAIL_PER_MINUTE, Duration.ofMinutes(1),
+                    "Too many registration attempts for this email. Please wait and try again.");
         }
     }
 
     public void consumePasswordChange(Long userId) {
-        Bucket bucket = buckets.computeIfAbsent(
-                "password-change:" + userId,
-                ignored -> newBucket(PASSWORD_CHANGE_PER_WINDOW, Duration.ofMinutes(15)));
-        if (!bucket.tryConsume(1)) {
-            throw new RateLimitExceededException("Too many password change attempts. Please wait 15 minutes and try again.");
-        }
+        consumeLimit("password-change:" + userId, PASSWORD_CHANGE_PER_WINDOW, Duration.ofMinutes(15),
+                "Too many password change attempts. Please wait 15 minutes and try again.");
     }
 
     public void consumeCommentCreation(Long userId) {
-        Bucket bucket = buckets.computeIfAbsent(
-                "comment-create:" + userId,
-                ignored -> newBucket(COMMENT_CREATION_PER_MINUTE, Duration.ofMinutes(1)));
-        if (!bucket.tryConsume(1)) {
-            throw new RateLimitExceededException("Too many comments submitted. Please wait a minute and try again.");
-        }
+        consumeLimit("comment-create:" + userId, COMMENT_CREATION_PER_MINUTE, Duration.ofMinutes(1),
+                "Too many comments submitted. Please wait a minute and try again.");
     }
 
     public void consumeMaintenanceRequest(Long tenantId) {
-        Bucket bucket = buckets.computeIfAbsent(
-                "maintenance-create:" + tenantId,
-                ignored -> newBucket(MAINTENANCE_REQUEST_PER_WINDOW, Duration.ofMinutes(10)));
-        if (!bucket.tryConsume(1)) {
-            throw new RateLimitExceededException("Too many maintenance requests raised. Please wait a few minutes and try again.");
-        }
+        consumeLimit("maintenance-create:" + tenantId, MAINTENANCE_REQUEST_PER_WINDOW, Duration.ofMinutes(10),
+                "Too many maintenance requests raised. Please wait a few minutes and try again.");
     }
 
     public void consumeNoticeCreation(Long ownerId) {
-        Bucket bucket = buckets.computeIfAbsent(
-                "notice-create:" + ownerId,
-                ignored -> newBucket(NOTICE_CREATION_PER_WINDOW, Duration.ofMinutes(10)));
-        if (!bucket.tryConsume(1)) {
-            throw new RateLimitExceededException("Too many notices published. Please wait a few minutes and try again.");
-        }
+        consumeLimit("notice-create:" + ownerId, NOTICE_CREATION_PER_WINDOW, Duration.ofMinutes(10),
+                "Too many notices published. Please wait a few minutes and try again.");
     }
 
     public void consumeSwitchRole(Long userId) {
-        Bucket bucket = buckets.computeIfAbsent(
-                "switch-role:" + userId,
-                ignored -> newBucket(SWITCH_ROLE_PER_MINUTE, Duration.ofMinutes(1)));
-        if (!bucket.tryConsume(1)) {
-            throw new RateLimitExceededException("Too many workspace switch requests. Please wait a minute and try again.");
-        }
+        consumeLimit("switch-role:" + userId, SWITCH_ROLE_PER_MINUTE, Duration.ofMinutes(1),
+                "Too many workspace switch requests. Please wait a minute and try again.");
     }
 
     public void consumeActivateRole(Long userId) {
-        Bucket bucket = buckets.computeIfAbsent(
-                "activate-role:" + userId,
-                ignored -> newBucket(ACTIVATE_ROLE_PER_HOUR, Duration.ofHours(1)));
+        consumeLimit("activate-role:" + userId, ACTIVATE_ROLE_PER_HOUR, Duration.ofHours(1),
+                "Too many role activation attempts. Please wait an hour and try again.");
+    }
+
+    private void consumeLimit(String key, long capacity, Duration refillWindow, String errorMessage) {
+        Bucket bucket = buckets.computeIfAbsent(key, ignored -> newBucket(capacity, refillWindow));
         if (!bucket.tryConsume(1)) {
-            throw new RateLimitExceededException("Too many role activation attempts. Please wait an hour and try again.");
+            throw new RateLimitExceededException(errorMessage);
+        }
+    }
+
+    private static String boundedIpKeyPart(String clientIp) {
+        if (clientIp == null || clientIp.isBlank()) {
+            return "unknown";
+        }
+        return clientIp.length() <= MAX_RAW_KEY_PART_LENGTH ? clientIp : sha256Hex(clientIp);
+    }
+
+    private static String sha256Hex(String value) {
+        try {
+            MessageDigest digest = MessageDigest.getInstance("SHA-256");
+            byte[] hashBytes = digest.digest(value.getBytes(StandardCharsets.UTF_8));
+            return HexFormat.of().formatHex(hashBytes);
+        } catch (NoSuchAlgorithmException ex) {
+            throw new IllegalStateException("SHA-256 algorithm unavailable", ex);
         }
     }
 

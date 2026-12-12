@@ -6,6 +6,7 @@ import java.time.LocalDate;
 import jakarta.validation.constraints.DecimalMin;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Size;
 import lombok.Getter;
 import lombok.Setter;
 
@@ -13,6 +14,7 @@ import lombok.Setter;
 @Setter
 public class LeaseRequest {
     private Long propertyId;
+    @Size(max = 64, message = "tenantCode must be 64 characters or fewer")
     private String tenantCode;
     private LocalDate startDate;
 

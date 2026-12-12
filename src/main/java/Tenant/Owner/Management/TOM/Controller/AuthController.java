@@ -103,7 +103,7 @@ public class AuthController {
             @AuthenticationPrincipal Jwt jwt) {
         Long userId = JwtPrincipal.userId(jwt);
         rateLimitService.consumeSwitchRole(userId);
-        return ResponseEntity.ok(userService.switchRole(userId, request.getRole()));
+        return ResponseEntity.ok(userService.switchRole(userId, request.getRole(), jwt.getExpiresAt()));
     }
 
     private ResponseCookie buildRefreshCookie(String value, Duration maxAge, HttpServletRequest httpRequest) {

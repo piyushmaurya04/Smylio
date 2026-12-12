@@ -16,19 +16,23 @@ import Tenant.Owner.Management.TOM.DTO.DuesResponse;
 import Tenant.Owner.Management.TOM.DTO.RentResponse;
 import Tenant.Owner.Management.TOM.Service.RentService;
 import Tenant.Owner.Management.TOM.Security.JwtPrincipal;
+import Tenant.Owner.Management.TOM.Security.RateLimitService;
 
 @RestController
 @RequestMapping("/api/rents")
 public class RentController {
     private final RentService rentService;
+    private final RateLimitService rateLimitService;
 
-    public RentController(RentService rentService) {
+    public RentController(RentService rentService, RateLimitService rateLimitService) {
         this.rentService = rentService;
+        this.rateLimitService = rateLimitService;
     }
 
     @PostMapping("/generate")
     public ResponseEntity<String> generate(@AuthenticationPrincipal Jwt jwt) {
         Long ownerId = JwtPrincipal.userId(jwt);
+        rateLimitService.consumeRentGeneration(ownerId);
         RentService.RentGenerationResult result = rentService.generateRentForOwner(ownerId);
         String message;
         if (result.leasesChecked() == 0) {

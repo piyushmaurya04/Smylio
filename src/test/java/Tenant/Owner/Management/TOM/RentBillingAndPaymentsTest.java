@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -163,6 +164,41 @@ class RentBillingAndPaymentsTest {
         assertEquals("2026-02", captor.getValue().getForMonth());
         assertEquals(new BigDecimal("5000.00"), captor.getValue().getAmount());
         assertEquals(LocalDate.of(2026, 2, 11), captor.getValue().getDueDate());
+    }
+
+    @Test
+    void applyFinesForLeaseUsesAtomicConditionalUpdateWithoutSavingEntity() {
+        // Due 2026-02-10, grace 5, today 2026-02-20 -> fine = 500.00
+        RentService service = serviceAt(2026, 2, 20);
+        Lease lease = lease(LocalDate.of(2026, 1, 10));
+        RentPayment pending = payment(10L, lease, LocalDate.of(2026, 2, 10), RentStatus.PENDING);
+        RentPayment alreadyLateSameFine = payment(11L, lease, LocalDate.of(2026, 2, 10), RentStatus.LATE);
+        alreadyLateSameFine.setFine(new BigDecimal("500.00"));
+        RentPayment paid = payment(12L, lease, LocalDate.of(2026, 2, 10), RentStatus.PAID);
+        RentPayment awaiting = payment(13L, lease, LocalDate.of(2026, 2, 10), RentStatus.AWAITING_APPROVAL);
+
+        when(rentPaymentRepository.findByLeaseIdOrderByDueDateDesc(12L))
+                .thenReturn(List.of(pending, alreadyLateSameFine, paid, awaiting));
+
+        service.applyFinesForLease(lease);
+
+        verify(rentPaymentRepository, times(1)).applyFineIfPayable(
+                eq(10L), eq(RentStatus.LATE), eq(new BigDecimal("500.00")),
+                eq(List.of(RentStatus.PENDING, RentStatus.LATE)));
+        verify(rentPaymentRepository, never()).applyFineIfPayable(eq(11L), any(), any(), any());
+        verify(rentPaymentRepository, never()).applyFineIfPayable(eq(12L), any(), any(), any());
+        verify(rentPaymentRepository, never()).applyFineIfPayable(eq(13L), any(), any(), any());
+        verify(rentPaymentRepository, never()).save(any());
+    }
+
+    @Test
+    void generateRentForLeaseRejectsUnboundedHistoricalStartDate() {
+        RentService service = serviceAt(2026, 3, 15);
+        Lease ancientLease = lease(LocalDate.of(1, 1, 1));
+
+        assertThrows(IllegalArgumentException.class, () -> service.generateRentForLease(ancientLease));
+        verify(rentPaymentRepository, never()).existsByLeaseIdAndForMonth(any(), anyString());
+        verify(rentPaymentRepository, never()).save(any());
     }
 
     private RentService serviceAt(int year, int month, int day) {

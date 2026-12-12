@@ -90,7 +90,7 @@ public class ProfileController {
             @AuthenticationPrincipal Jwt jwt) {
         Long userId = JwtPrincipal.userId(jwt);
         rateLimitService.consumeActivateRole(userId);
-        return userService.activateRole(userId, request.getRole());
+        return userService.activateRole(userId, request.getRole(), jwt.getExpiresAt());
     }
 
     @PostMapping("/switch-role")
@@ -99,7 +99,7 @@ public class ProfileController {
             @AuthenticationPrincipal Jwt jwt) {
         Long userId = JwtPrincipal.userId(jwt);
         rateLimitService.consumeSwitchRole(userId);
-        return userService.switchRole(userId, request.getRole());
+        return userService.switchRole(userId, request.getRole(), jwt.getExpiresAt());
     }
 
     @GetMapping("/badges")

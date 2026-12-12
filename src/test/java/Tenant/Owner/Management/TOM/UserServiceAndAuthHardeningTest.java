@@ -1,12 +1,14 @@
 package Tenant.Owner.Management.TOM;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -17,6 +19,9 @@ import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.util.Optional;
 import java.util.regex.Pattern;
+
+import jakarta.validation.Validation;
+import jakarta.validation.Validator;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -278,6 +283,99 @@ class UserServiceAndAuthHardeningTest {
                 () -> userService.changePassword(10L, new ChangePasswordRequest("CurrentPass123", "short")));
 
         assertEquals("New password must be at least 8 characters", ex.getMessage());
+    }
+
+    @Test
+    void switchRoleCapsNewTokenLifetimeToCallerRemainingExpiry() {
+        User dualRole = new User();
+        dualRole.setId(21L);
+        dualRole.setName("Piyush Dual");
+        dualRole.setEmail("piyush@example.com");
+        dualRole.setRole(UserRole.OWNER);
+        dualRole.addRole(UserRole.OWNER);
+        dualRole.addRole(UserRole.TENANT);
+
+        Instant callerExpiry = Instant.now(clock).plusSeconds(180);
+        when(userRepository.findById(21L)).thenReturn(Optional.of(dualRole));
+        when(userRepository.save(any(User.class))).thenAnswer(i -> i.getArgument(0));
+        when(jwtTokenService.getExpirationSeconds()).thenReturn(900L);
+        when(jwtTokenService.createToken(any(User.class), eq(callerExpiry))).thenReturn("capped-jwt-token");
+
+        var authResponse = userService.switchRole(21L, "TENANT", callerExpiry);
+
+        assertEquals("capped-jwt-token", authResponse.getAccessToken());
+        assertEquals(180L, authResponse.getExpiresIn());
+        verify(jwtTokenService).createToken(dualRole, callerExpiry);
+        verify(jwtTokenService, never()).createToken(any(User.class));
+    }
+
+    @Test
+    void switchRoleRejectsExpiredCallerToken() {
+        User dualRole = new User();
+        dualRole.setId(21L);
+        dualRole.setRole(UserRole.OWNER);
+        dualRole.addRole(UserRole.OWNER);
+        dualRole.addRole(UserRole.TENANT);
+
+        Instant expiredAt = Instant.now(clock).minusSeconds(1);
+        when(userRepository.findById(21L)).thenReturn(Optional.of(dualRole));
+
+        assertThrows(BadCredentialsException.class,
+                () -> userService.switchRole(21L, "TENANT", expiredAt));
+        verify(jwtTokenService, never()).createToken(any(), any());
+    }
+
+    @Test
+    void registerDuplicateEmailEqualizesTimingAndSanitizesErrorMessage() {
+        RegisterRequest request = new RegisterRequest();
+        request.setName("Existing User");
+        request.setEmail("existing@example.com");
+        request.setPassword("StrongPass123!");
+        request.setPhone("9876543210");
+        request.setRole(UserRole.TENANT.name());
+
+        when(userRepository.existsByEmail("existing@example.com")).thenReturn(true);
+        when(passwordEncoder.encode("StrongPass123!")).thenReturn("$2a$12$dummy");
+
+        IllegalStateException ex = assertThrows(IllegalStateException.class,
+                () -> userService.register(request));
+
+        assertFalse(ex.getMessage().toLowerCase().contains("already exists"));
+        verify(passwordEncoder, times(1)).encode("StrongPass123!");
+        verify(userRepository, never()).save(any());
+    }
+
+    @Test
+    void loginRequestValidationRejectsOversizedEmailAndPassword() {
+        Validator validator = Validation.buildDefaultValidatorFactory().getValidator();
+        LoginRequest request = new LoginRequest();
+        request.setEmail("a".repeat(256) + "@example.com");
+        request.setPassword("p".repeat(256));
+
+        var violations = validator.validate(request);
+        assertEquals(2, violations.size());
+    }
+
+    @Test
+    void loginRateLimiterEnforcesPerEmailLimitForLargeEmails() {
+        RateLimitService rateLimitService = new RateLimitService();
+        String largeEmail = "x".repeat(50_000) + "@example.com";
+        for (int i = 0; i < 10; i++) {
+            rateLimitService.consumeLoginAttempt("10.0.0." + i, largeEmail);
+        }
+        assertThrows(RateLimitExceededException.class,
+                () -> rateLimitService.consumeLoginAttempt("10.0.0.99", largeEmail));
+    }
+
+    @Test
+    void leaseCreationAndRentGenerationRateLimitersBlockExcessiveBursts() {
+        RateLimitService rateLimitService = new RateLimitService();
+        for (int i = 0; i < 10; i++) {
+            rateLimitService.consumeLeaseCreation(55L);
+            rateLimitService.consumeRentGeneration(55L);
+        }
+        assertThrows(RateLimitExceededException.class, () -> rateLimitService.consumeLeaseCreation(55L));
+        assertThrows(RateLimitExceededException.class, () -> rateLimitService.consumeRentGeneration(55L));
     }
 }
 

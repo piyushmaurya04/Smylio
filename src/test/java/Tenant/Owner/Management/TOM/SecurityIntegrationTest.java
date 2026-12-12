@@ -17,6 +17,8 @@ import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMock
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
 import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -39,6 +41,8 @@ class SecurityIntegrationTest {
     private UserRepository userRepository;
     @Autowired
     private PasswordEncoder passwordEncoder;
+    @Autowired
+    private JwtDecoder jwtDecoder;
 
     @Test
     void registrationRequiresPhoneNumberForBothRoles() throws Exception {
@@ -482,6 +486,83 @@ class SecurityIntegrationTest {
                 .andExpect(status().isNoContent());
         mockMvc.perform(post("/api/auth/refresh").cookie(secondCookie))
                 .andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void switchRoleDoesNotExtendJwtExpirationAndLoginRejectsOversizedEmail() throws Exception {
+        String email = "switch-expiry-" + UUID.randomUUID() + "@example.test";
+        String password = "SecurePass123!";
+        register(email, password, "OWNER");
+        String originalToken = login(email, password);
+        Jwt originalJwt = jwtDecoder.decode(originalToken);
+
+        mockMvc.perform(post("/api/profile/roles/activate")
+                .header("Authorization", "Bearer " + originalToken)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(objectMapper.writeValueAsString(Map.of("role", "TENANT"))))
+                .andExpect(status().isOk());
+
+        for (String endpoint : new String[] { "/api/auth/switch-role", "/api/profile/switch-role" }) {
+            String switchBody = mockMvc.perform(post(endpoint)
+                    .header("Authorization", "Bearer " + originalToken)
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .content(objectMapper.writeValueAsString(Map.of("role", "OWNER"))))
+                    .andExpect(status().isOk())
+                    .andReturn().getResponse().getContentAsString();
+            String switchedToken = objectMapper.readTree(switchBody).get("accessToken").asText();
+            Jwt switchedJwt = jwtDecoder.decode(switchedToken);
+            org.junit.jupiter.api.Assertions.assertFalse(
+                    switchedJwt.getExpiresAt().isAfter(originalJwt.getExpiresAt()));
+        }
+
+        mockMvc.perform(post("/api/auth/login")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(objectMapper.writeValueAsString(Map.of(
+                        "email", "a".repeat(256) + "@example.test",
+                        "password", password))))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void leaseCreationAndRentGenerationAreRateLimited() throws Exception {
+        String email = "rate-limit-owner-" + UUID.randomUUID() + "@example.test";
+        String password = "SecurePass123!";
+        register(email, password, "OWNER");
+        String ownerToken = login(email, password);
+
+        for (int i = 0; i < 10; i++) {
+            mockMvc.perform(post("/api/rents/generate")
+                    .header("Authorization", "Bearer " + ownerToken))
+                    .andExpect(status().isOk());
+        }
+        mockMvc.perform(post("/api/rents/generate")
+                .header("Authorization", "Bearer " + ownerToken))
+                .andExpect(status().isTooManyRequests());
+
+        for (int i = 0; i < 10; i++) {
+            mockMvc.perform(post("/api/leases")
+                    .header("Authorization", "Bearer " + ownerToken)
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .content(objectMapper.writeValueAsString(Map.of(
+                            "propertyId", 999999L,
+                            "tenantCode", "TNT-UNKNOWN1",
+                            "startDate", java.time.LocalDate.now().toString(),
+                            "monthlyRent", 1000,
+                            "fineGraceDays", 5,
+                            "finePerDay", 0))))
+                    .andExpect(status().isNotFound());
+        }
+        mockMvc.perform(post("/api/leases")
+                .header("Authorization", "Bearer " + ownerToken)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(objectMapper.writeValueAsString(Map.of(
+                        "propertyId", 999999L,
+                        "tenantCode", "TNT-UNKNOWN1",
+                        "startDate", java.time.LocalDate.now().toString(),
+                        "monthlyRent", 1000,
+                        "fineGraceDays", 5,
+                        "finePerDay", 0))))
+                .andExpect(status().isTooManyRequests());
     }
 
     private long register(String email, String password, String role) throws Exception {
