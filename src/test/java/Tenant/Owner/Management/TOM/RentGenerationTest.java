@@ -29,7 +29,6 @@ import org.mockito.Mock;
 import org.mockito.Spy;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.dao.DataAccessResourceFailureException;
-import org.springframework.transaction.TransactionStatus;
 import org.springframework.transaction.support.SimpleTransactionStatus;
 import org.springframework.transaction.support.TransactionCallback;
 import org.springframework.transaction.support.TransactionOperations;
@@ -81,7 +80,8 @@ class RentGenerationTest {
 
     @Test
     void generatesFutureCycleAtUpdatedLeaseRentWhileLeavingExistingCycleUntouched() {
-        // Clock is 2026-03-15; lease started 2026-01-15 -> cycles 2026-01 (already exists) and 2026-02 (new)
+        // Clock is 2026-03-15; lease started 2026-01-15 -> cycles 2026-01 (already
+        // exists) and 2026-02 (new)
         Lease lease = lease(LocalDate.of(2026, 1, 15));
         lease.setMonthlyRent(new BigDecimal("30000.00"));
         when(rentPaymentRepository.existsByLeaseIdAndForMonth(12L, "2026-01")).thenReturn(true);
@@ -234,7 +234,8 @@ class RentGenerationTest {
     void nextBillingDateHandlesAnniversaryMonthEndClampingAndFutureStart() {
         assertEquals(LocalDate.of(2026, 3, 20),
                 RentService.nextBillingDate(LocalDate.of(2026, 1, 20), LocalDate.of(2026, 3, 15)));
-        // On anniversary day itself, that cycle is already due, so next rent moves to next month
+        // On anniversary day itself, that cycle is already due, so next rent moves to
+        // next month
         assertEquals(LocalDate.of(2026, 4, 15),
                 RentService.nextBillingDate(LocalDate.of(2026, 2, 15), LocalDate.of(2026, 3, 15)));
         // Month-end clamping keeps original anchor day for subsequent 31-day months
