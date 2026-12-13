@@ -5,6 +5,7 @@ import java.time.Instant;
 import java.util.List;
 
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.security.oauth2.jose.jws.MacAlgorithm;
 import org.springframework.security.oauth2.jwt.JwtClaimsSet;
 import org.springframework.security.oauth2.jwt.JwtEncoder;
@@ -29,14 +30,20 @@ public class JwtTokenService {
     }
 
     public String createToken(User user) {
+        return createToken(user, null);
+    }
+
+    public String createToken(User user, Instant maxExpiresAt) {
         Instant issuedAt = Instant.now(clock);
+        Instant defaultExpiresAt = issuedAt.plusSeconds(expirationSeconds);
+        Instant expiresAt = resolveExpiresAt(issuedAt, defaultExpiresAt, maxExpiresAt);
         List<String> roleList = user.getRoles() != null && !user.getRoles().isEmpty()
                 ? user.getRoles().stream().map(Enum::name).sorted().toList()
                 : user.getRole() != null ? List.of(user.getRole().name()) : List.of();
         JwtClaimsSet claims = JwtClaimsSet.builder()
                 .issuer("tom-api")
                 .issuedAt(issuedAt)
-                .expiresAt(issuedAt.plusSeconds(expirationSeconds))
+                .expiresAt(expiresAt)
                 .subject(user.getId().toString())
                 .claim("role", user.getRole().name())
                 .claim("roles", roleList)
@@ -44,6 +51,16 @@ public class JwtTokenService {
                 .build();
         JwsHeader header = JwsHeader.with(MacAlgorithm.HS256).build();
         return jwtEncoder.encode(JwtEncoderParameters.from(header, claims)).getTokenValue();
+    }
+
+    private Instant resolveExpiresAt(Instant issuedAt, Instant defaultExpiresAt, Instant maxExpiresAt) {
+        if (maxExpiresAt == null) {
+            return defaultExpiresAt;
+        }
+        if (!maxExpiresAt.isAfter(issuedAt)) {
+            throw new BadCredentialsException("Access token has expired");
+        }
+        return maxExpiresAt.isBefore(defaultExpiresAt) ? maxExpiresAt : defaultExpiresAt;
     }
 
     public long getExpirationSeconds() {

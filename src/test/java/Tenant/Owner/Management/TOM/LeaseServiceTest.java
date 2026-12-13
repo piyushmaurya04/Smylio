@@ -309,6 +309,20 @@ class LeaseServiceTest {
         verify(leaseRepository, never()).save(any());
     }
 
+    @Test
+    void createRejectsStartDateTooFarInPastOrFuture() {
+        LeaseRequest ancient = validRequest();
+        ancient.setStartDate(LocalDate.of(1, 1, 1));
+        assertThrows(IllegalArgumentException.class, () -> leaseService.create(ancient, 11L));
+
+        LeaseRequest farFuture = validRequest();
+        farFuture.setStartDate(LocalDate.of(2030, 1, 1));
+        assertThrows(IllegalArgumentException.class, () -> leaseService.create(farFuture, 11L));
+
+        verify(propertyRepository, never()).findByIdAndOwnerIdForUpdate(any(), any());
+        verify(leaseRepository, never()).save(any());
+    }
+
     private LeaseRequest validRequest() {
         LeaseRequest request = new LeaseRequest();
         request.setPropertyId(3L);

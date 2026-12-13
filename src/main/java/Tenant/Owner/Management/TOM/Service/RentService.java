@@ -45,6 +45,7 @@ public class RentService {
 
     private static final Logger logger = LoggerFactory.getLogger(RentService.class);
     private static final DateTimeFormatter MONTH_FMT = DateTimeFormatter.ofPattern("yyyy-MM");
+    private static final int MAX_BILLING_CYCLES = 120;
     private static final List<RentStatus> PAYABLE_STATUSES = List.of(
             RentStatus.PENDING, RentStatus.LATE);
 
@@ -135,6 +136,14 @@ public class RentService {
 
     private int generateCompletedCyclesUpTo(Lease lease, LocalDate upToDate) {
         LocalDate start = lease.getStartDate();
+        if (start == null) {
+            throw new IllegalArgumentException("Lease startDate is required");
+        }
+        long elapsedMonths = ChronoUnit.MONTHS.between(start, upToDate);
+        if (elapsedMonths > MAX_BILLING_CYCLES) {
+            throw new IllegalArgumentException(
+                    "Lease billing span exceeds maximum supported limit of " + MAX_BILLING_CYCLES + " months");
+        }
 
         int k = 1;
         int generated = 0;
@@ -216,16 +225,20 @@ public class RentService {
         List<RentPayment> rents = rentPaymentRepository.findByLeaseIdOrderByDueDateDesc(lease.getId());
 
         for (RentPayment rent : rents) {
-            boolean unpaid = RentStatus.PENDING == rent.getStatus()
-                    || RentStatus.LATE == rent.getStatus();
-            if (!unpaid) {
+            if (!PAYABLE_STATUSES.contains(rent.getStatus())) {
                 continue;
             }
 
             if (isOverdue(rent.getDueDate(), today, lease)) {
-                rent.setFine(computeFine(rent.getDueDate(), today, lease));
-                rent.setStatus(RentStatus.LATE);
-                rentPaymentRepository.save(rent);
+                BigDecimal updatedFine = computeFine(rent.getDueDate(), today, lease);
+                if (RentStatus.LATE == rent.getStatus()
+                        && rent.getFine() != null
+                        && updatedFine.compareTo(rent.getFine()) == 0) {
+                    continue;
+                }
+                // Conditional DB update ensures concurrent payOnline/payCash transitions are never overwritten
+                rentPaymentRepository.applyFineIfPayable(
+                        rent.getId(), RentStatus.LATE, updatedFine, PAYABLE_STATUSES);
             }
         }
     }

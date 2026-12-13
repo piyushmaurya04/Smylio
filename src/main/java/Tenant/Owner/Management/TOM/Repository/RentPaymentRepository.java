@@ -83,4 +83,12 @@ public interface RentPaymentRepository extends JpaRepository<RentPayment, Long> 
             @Param("nextStatus") RentStatus nextStatus,
             @Param("fine") BigDecimal fine,
             @Param("awaitingStatus") RentStatus awaitingStatus);
+
+    @Modifying(flushAutomatically = true)
+    @Query("UPDATE RentPayment r SET r.status = :lateStatus, r.fine = :fine " +
+            "WHERE r.id = :id AND r.status IN :payableStatuses")
+    int applyFineIfPayable(@Param("id") Long id,
+            @Param("lateStatus") RentStatus lateStatus,
+            @Param("fine") BigDecimal fine,
+            @Param("payableStatuses") List<RentStatus> payableStatuses);
 }

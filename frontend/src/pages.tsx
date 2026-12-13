@@ -332,7 +332,8 @@ export function ProfilePage() {
   const [profile, setProfile] = useState<User | null>(null)
   const [form, setForm] = useState({ name: '', email: '', phone: '' })
   const [loading, setLoading] = useState(true)
-  const [editing, setEditing] = useState(false)
+  const [editModalOpen, setEditModalOpen] = useState(false)
+  const [editModalError, setEditModalError] = useState('')
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
   const [message, setMessage] = useState('')
@@ -376,20 +377,31 @@ export function ProfilePage() {
   function startEditing() {
     if (!profile) return
     setForm({ name: profile.name, email: profile.email, phone: profile.phone ?? '' })
-    setError('')
+    setEditModalError('')
     setMessage('')
-    setEditing(true)
+    setEditModalOpen(true)
+  }
+
+  function closeEditModal() {
+    if (saving) return
+    setEditModalOpen(false)
+    setEditModalError('')
+  }
+
+  function updateEditField(field: keyof typeof form, value: string) {
+    setForm((current) => ({ ...current, [field]: value }))
+    if (editModalError) setEditModalError('')
   }
 
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     if (!token) return
     if (!form.name.trim() || !form.email.trim() || !form.phone.trim()) {
-      setError('Name, email, and phone number are required.')
+      setEditModalError('Name, email, and phone number are required.')
       return
     }
     setSaving(true)
-    setError('')
+    setEditModalError('')
     setMessage('')
     try {
       const updated = await api.updateProfile(token, {
@@ -400,10 +412,10 @@ export function ProfilePage() {
       setProfile(updated)
       setForm({ name: updated.name, email: updated.email, phone: updated.phone ?? '' })
       updateUser(updated)
-      setEditing(false)
+      setEditModalOpen(false)
       setMessage('Profile updated.')
     } catch (cause) {
-      setError(errorMessage(cause))
+      setEditModalError(errorMessage(cause))
     } finally {
       setSaving(false)
     }
@@ -474,7 +486,7 @@ export function ProfilePage() {
       eyebrow="ACCOUNT"
       title="Your profile"
       subtitle="View and update your personal contact details."
-      action={profile && !editing ? (
+      action={profile ? (
         <div className="profile-heading-actions">
           <button
             className="button"
@@ -497,16 +509,11 @@ export function ProfilePage() {
         </div>
       ) : undefined}
     />
-    {!passwordModalOpen && error && <InlineError>{error}</InlineError>}
+    {!passwordModalOpen && !editModalOpen && error && <InlineError>{error}</InlineError>}
     {message && <InlineSuccess onDismiss={() => setMessage('')}>{message}</InlineSuccess>}
     {loading ? <LoadingState label="Loading your profile…" /> : profile ? <>
       <Panel title="Profile information" description="Your contact information and primary account details.">
-        {editing ? <form className="form-stack profile-form" onSubmit={save} noValidate>
-          <Field label="Full name" id="profile-name" value={form.name} onChange={(value) => setForm((current) => ({ ...current, name: value }))} required autoComplete="name" />
-          <Field label="Email address" id="profile-email" type="email" value={form.email} onChange={(value) => setForm((current) => ({ ...current, email: value }))} required autoComplete="email" />
-          <Field label="Phone number" id="profile-phone" type="tel" value={form.phone} onChange={(value) => setForm((current) => ({ ...current, phone: value }))} required autoComplete="tel" />
-          <div className="modal-actions"><button className="button" type="button" disabled={saving} onClick={() => { setEditing(false); setError('') }}>Cancel</button><button className="button button-primary" type="submit" disabled={saving}>{saving ? <><span className="spinner" /> Saving…</> : 'Save changes'}</button></div>
-        </form> : <div className="account-profile-layout">
+        <div className="account-profile-layout">
           <div className="account-profile-identity">
             <span className="account-profile-avatar">{profile.name.slice(0, 1).toUpperCase()}</span>
             <div><strong>{profile.name}</strong><span>{profile.role === 'OWNER' ? 'Owner' : 'Tenant'}</span></div>
@@ -536,7 +543,7 @@ export function ProfilePage() {
             )}
             <div className="account-profile-detail"><span className="account-profile-detail-icon"><CalendarDays size={21} /></span><div><span>Created at</span><strong>{formatDate(profile.createdAt)}</strong></div></div>
           </div>
-        </div>}
+        </div>
       </Panel>
 
       <Panel
@@ -607,6 +614,17 @@ export function ProfilePage() {
         </div>
       </Panel>
     </> : null}
+    {editModalOpen && <Modal title="Edit profile" description="Update your personal contact details." onClose={closeEditModal} error={editModalError}>
+      <form className="form-stack" onSubmit={save} noValidate>
+        <Field label="Full name" id="profile-name" value={form.name} onChange={(value) => updateEditField('name', value)} required autoComplete="name" />
+        <Field label="Email address" id="profile-email" type="email" value={form.email} onChange={(value) => updateEditField('email', value)} required autoComplete="email" />
+        <Field label="Phone number" id="profile-phone" type="tel" value={form.phone} onChange={(value) => updateEditField('phone', value)} required autoComplete="tel" />
+        <div className="modal-actions">
+          <button type="button" className="button" disabled={saving} onClick={closeEditModal}>Cancel</button>
+          <button type="submit" className="button button-primary" disabled={saving}>{saving ? <><span className="spinner" /> Saving…</> : 'Save changes'}</button>
+        </div>
+      </form>
+    </Modal>}
     {passwordModalOpen && <Modal title="Change password" description="Verify your current password and choose a new one." onClose={() => { setPasswordModalOpen(false); setPasswordModalError('') }} error={passwordModalError}>
       <form className="form-stack" onSubmit={handlePasswordChange} noValidate>
         <div className="field-group">

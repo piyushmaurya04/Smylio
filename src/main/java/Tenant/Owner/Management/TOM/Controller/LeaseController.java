@@ -20,20 +20,24 @@ import Tenant.Owner.Management.TOM.DTO.LeaseRequest;
 import Tenant.Owner.Management.TOM.DTO.LeaseResponse;
 import Tenant.Owner.Management.TOM.Service.LeaseService;
 import Tenant.Owner.Management.TOM.Security.JwtPrincipal;
+import Tenant.Owner.Management.TOM.Security.RateLimitService;
 
 @RestController
 @RequestMapping("/api/leases")
 public class LeaseController {
     private final LeaseService leaseService;
+    private final RateLimitService rateLimitService;
 
-    public LeaseController(LeaseService leaseService) {
+    public LeaseController(LeaseService leaseService, RateLimitService rateLimitService) {
         this.leaseService = leaseService;
+        this.rateLimitService = rateLimitService;
     }
 
     @PostMapping
     public ResponseEntity<LeaseResponse> create(@Valid @RequestBody LeaseRequest leaseRequest,
             @AuthenticationPrincipal Jwt jwt) {
         Long ownerId = JwtPrincipal.userId(jwt);
+        rateLimitService.consumeLeaseCreation(ownerId);
         LeaseResponse response = leaseService.create(leaseRequest, ownerId);
         return ResponseEntity.status(HttpStatus.CREATED).body(response);
     }

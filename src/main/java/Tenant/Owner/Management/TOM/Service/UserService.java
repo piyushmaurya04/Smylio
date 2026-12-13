@@ -2,11 +2,14 @@ package Tenant.Owner.Management.TOM.Service;
 
 import java.security.SecureRandom;
 import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
 import java.time.LocalDateTime;
 import java.nio.charset.StandardCharsets;
 import java.util.Locale;
 import java.util.NoSuchElementException;
 import org.springframework.stereotype.Service;
+import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.security.crypto.password.PasswordEncoder;
 
 import Tenant.Owner.Management.TOM.DTO.AuthResponse;
@@ -65,7 +68,10 @@ public class UserService {
 
         String email = request.getEmail().trim().toLowerCase(Locale.ROOT);
         if (emailExist(email)) {
-            throw new IllegalStateException("An account with this email address already exists. Please log in or use a different email.");
+            // Equalize response timing with the new-account BCrypt hashing path
+            passwordEncoder.encode(request.getPassword());
+            throw new IllegalStateException(
+                    "Unable to complete registration with the provided details. Please sign in or use a different email.");
         }
 
         User user = new User();
@@ -122,7 +128,7 @@ public class UserService {
 
         User user = requireUser(userId);
         if (userRepository.existsByEmailAndIdNot(email, userId)) {
-            throw new IllegalStateException("Email already taken: " + email);
+            throw new IllegalStateException("Unable to update email address. Please use a different email.");
         }
         user.setName(request.getName().trim());
         user.setEmail(email);
@@ -160,6 +166,11 @@ public class UserService {
 
     @Transactional
     public AuthResponse activateRole(Long userId, String roleName) {
+        return activateRole(userId, roleName, null);
+    }
+
+    @Transactional
+    public AuthResponse activateRole(Long userId, String roleName, Instant callerTokenExpiresAt) {
         if (roleName == null || roleName.isBlank()) {
             throw new IllegalArgumentException("Role must not be blank");
         }
@@ -177,11 +188,16 @@ public class UserService {
         user.addRole(targetRole);
         user.setRole(targetRole);
         User saved = userRepository.save(user);
-        return buildAuthResponse(saved);
+        return buildAuthResponse(saved, callerTokenExpiresAt);
     }
 
     @Transactional
     public AuthResponse switchRole(Long userId, String roleName) {
+        return switchRole(userId, roleName, null);
+    }
+
+    @Transactional
+    public AuthResponse switchRole(Long userId, String roleName, Instant callerTokenExpiresAt) {
         if (roleName == null || roleName.isBlank()) {
             throw new IllegalArgumentException("Role must not be blank");
         }
@@ -197,16 +213,34 @@ public class UserService {
             throw new IllegalArgumentException("Role " + targetRole + " is not activated for this account. Please activate it first.");
         }
 
-        user.setRole(targetRole);
-        User saved = userRepository.save(user);
-        return buildAuthResponse(saved);
+        User saved = user;
+        if (user.getRole() != targetRole) {
+            user.setRole(targetRole);
+            saved = userRepository.save(user);
+        }
+        return buildAuthResponse(saved, callerTokenExpiresAt);
     }
 
     public AuthResponse buildAuthResponse(User user) {
+        return buildAuthResponse(user, null);
+    }
+
+    private AuthResponse buildAuthResponse(User user, Instant maxExpiresAt) {
         AuthResponse response = new AuthResponse();
-        response.setAccessToken(jwtTokenService.createToken(user));
+        if (maxExpiresAt == null) {
+            response.setAccessToken(jwtTokenService.createToken(user));
+            response.setExpiresIn(jwtTokenService.getExpirationSeconds());
+        } else {
+            Instant now = Instant.now(clock);
+            if (!maxExpiresAt.isAfter(now)) {
+                throw new BadCredentialsException("Access token has expired");
+            }
+            Instant defaultExpiresAt = now.plusSeconds(jwtTokenService.getExpirationSeconds());
+            Instant effectiveExpiry = maxExpiresAt.isBefore(defaultExpiresAt) ? maxExpiresAt : defaultExpiresAt;
+            response.setAccessToken(jwtTokenService.createToken(user, effectiveExpiry));
+            response.setExpiresIn(Math.max(0L, Duration.between(now, effectiveExpiry).getSeconds()));
+        }
         response.setTokenType("Bearer");
-        response.setExpiresIn(jwtTokenService.getExpirationSeconds());
         response.setUser(toResponse(user));
         return response;
     }

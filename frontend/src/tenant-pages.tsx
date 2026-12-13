@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
-import { ArrowLeft, ArrowUpRight, Bike, CalendarClock, CalendarDays, Camera, Clock3, Copy, CreditCard, Home, LayoutGrid, Mail, MessageCircle, Package, Phone, Receipt, RefreshCw, Send, Snowflake, Sofa, Sparkles, Table2, Tv, Wallet } from 'lucide-react'
+import { ArrowLeft, ArrowUpRight, Bike, CalendarClock, CalendarDays, Clock3, Copy, CreditCard, Home, LayoutGrid, Mail, Package, Phone, Receipt, RefreshCw, Snowflake, Sofa, Sparkles, Table2, Tv, Wallet } from 'lucide-react'
 import { api, errorMessage } from './api'
 import { useAuth } from './auth-context'
 import { ConfirmationDialog, DataTable, EmptyState, InlineError, InlineSuccess, InlineWarning, LoadingState, NoticeUnreadDot, PageHeading, Panel, StatCard, StatusBadge } from './components'
@@ -20,6 +20,34 @@ export function TenantDashboardPage() {
   const [justActivated, setJustActivated] = useState(() => sessionStorage.getItem('tom-just-activated') === 'TENANT')
   const tenantCode = user?.tenantCode
   const tenantIdMessage = tenantCode ? `My Smylio tenant ID is ${tenantCode}.` : ''
+  const sharePlatforms = [
+    {
+      name: 'WhatsApp',
+      title: 'Share via WhatsApp',
+      href: `https://wa.me/?text=${encodeURIComponent(tenantIdMessage)}`,
+      icon: <WhatsAppBrandIcon />,
+    },
+    {
+      name: 'Telegram',
+      title: 'Share via Telegram',
+      href: `https://t.me/share/url?url=&text=${encodeURIComponent(tenantIdMessage)}`,
+      icon: <TelegramBrandIcon />,
+    },
+    {
+      name: 'Instagram',
+      title: 'Copy ID and open Instagram',
+      href: 'https://www.instagram.com/direct/inbox/',
+      onClick: () => copyForPlatform('Instagram'),
+      icon: <InstagramBrandIcon />,
+    },
+    {
+      name: 'Snapchat',
+      title: 'Copy ID and open Snapchat',
+      href: 'https://www.snapchat.com/',
+      onClick: () => copyForPlatform('Snapchat'),
+      icon: <SnapchatBrandIcon />,
+    },
+  ]
 
   const load = useCallback(async () => {
     if (!token) return
@@ -96,10 +124,20 @@ export function TenantDashboardPage() {
         </div>
         <div className="tenant-share-actions" aria-label="Share tenant ID">
           <span>Share via</span>
-          <a className="button" href={`https://wa.me/?text=${encodeURIComponent(tenantIdMessage)}`} target="_blank" rel="noreferrer"><MessageCircle size={14} /> WhatsApp</a>
-          <a className="button" href={`https://t.me/share/url?url=&text=${encodeURIComponent(tenantIdMessage)}`} target="_blank" rel="noreferrer"><Send size={14} /> Telegram</a>
-          <a className="button" href="https://www.instagram.com/direct/inbox/" target="_blank" rel="noreferrer" onClick={() => copyForPlatform('Instagram')}><Camera size={14} /> Instagram</a>
-          <a className="button" href="https://www.snapchat.com/" target="_blank" rel="noreferrer" onClick={() => copyForPlatform('Snapchat')}><Camera size={14} /> Snapchat</a>
+          {sharePlatforms.map((platform) => (
+            <a
+              key={platform.name}
+              className="button tenant-share-icon-button"
+              href={platform.href}
+              target="_blank"
+              rel="noreferrer"
+              aria-label={platform.title}
+              title={platform.title}
+              onClick={platform.onClick}
+            >
+              {platform.icon}
+            </a>
+          ))}
         </div>
         <p className="tenant-share-help">WhatsApp and Telegram open a ready-to-send message. For Instagram and Snapchat, your ID is copied first so you can paste it into a message.</p>
         {shareError && <InlineError>{shareError}</InlineError>}
@@ -277,4 +315,75 @@ export function TenantRentPage() {
       }}
     />}
   </section>
+}
+
+function WhatsAppBrandIcon() {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.8"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className="tenant-share-brand-icon"
+      aria-hidden="true"
+    >
+      <path d="M3 21l1.65-3.8a9 9 0 1 1 3.4 2.9L3 21" />
+      <path d="M9 10a.5.5 0 0 0 1 0V9a.5.5 0 0 0-1 0v1a5 5 0 0 0 5 5h1a.5.5 0 0 0 0-1h-1a.5.5 0 0 0 0 1" />
+    </svg>
+  )
+}
+
+function TelegramBrandIcon() {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.8"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className="tenant-share-brand-icon"
+      aria-hidden="true"
+    >
+      <path d="M15 10l-4 4 6 6 4-16-18 7 4 2 2 6 3-4" />
+    </svg>
+  )
+}
+
+function InstagramBrandIcon() {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.8"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className="tenant-share-brand-icon"
+      aria-hidden="true"
+    >
+      <rect x="3" y="3" width="18" height="18" rx="5" />
+      <circle cx="12" cy="12" r="4" />
+      <path d="M17.25 6.75h.01" />
+    </svg>
+  )
+}
+
+function SnapchatBrandIcon() {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.8"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className="tenant-share-brand-icon"
+      aria-hidden="true"
+    >
+      <path d="M12 3.44C15.24 3.44 17.18 5.79 17.18 8.91L17.11 11.04C17.86 10.76 18.83 10.62 19.38 11.18C19.8 11.61 19.38 12.32 18.55 12.6L17.31 13.03C17.86 14.88 19.11 16.01 20.56 16.58C20.9 16.72 20.83 17.29 20.42 17.43C19.45 17.72 18.62 18 18 18.35C17.59 18.57 17.45 19.21 17.04 19.42C16.42 19.7 15.66 19.28 14.76 19.28C13.86 19.28 13.04 20.56 12 20.56C10.96 20.56 10.14 19.28 9.24 19.28C8.34 19.28 7.58 19.7 6.96 19.42C6.55 19.21 6.41 18.57 6 18.35C5.38 18 4.55 17.72 3.58 17.43C3.17 17.29 3.1 16.72 3.44 16.58C4.89 16.01 6.14 14.88 6.69 13.03L5.45 12.6C4.62 12.32 4.2 11.61 4.62 11.18C5.17 10.62 6.14 10.76 6.89 11.04L6.83 8.91C6.83 5.79 8.76 3.44 12 3.44Z" />
+    </svg>
+  )
 }

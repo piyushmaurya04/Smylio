@@ -19,7 +19,7 @@ import {
   X,
 } from 'lucide-react'
 import { useAuth } from './auth-context'
-import { ConfirmationDialog, InlineSuccess, LoadingState, ThemeToggle } from './components'
+import { ConfirmationDialog, InlineSuccess, ThemeToggle } from './components'
 import { WorkspaceActivationPage } from './WorkspaceActivationPage'
 import type { Role } from './types'
 import { AuthPage, DashboardPage, LeasesPage, MaintenanceDetailPage, MaintenancePage, NoticeDetailPage, NoticesPage, OwnerTenantDetailPage, ProfilePage, PropertiesPage, RentPage, TenantLeaseDetailPage } from './pages'
@@ -541,6 +541,28 @@ function AuthenticatedLayout() {
   )
 }
 
+const SESSION_SPLASH_DELAY_MS = 250
+
+function SessionRestoreScreen() {
+  const [visible, setVisible] = useState(false)
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      setVisible(true)
+    }, SESSION_SPLASH_DELAY_MS)
+    return () => window.clearTimeout(timer)
+  }, [])
+
+  return (
+    <div className="session-restore-screen" role="status" aria-busy="true" aria-label="Loading">
+      <div className={`session-restore-logo-wrap ${visible ? 'is-visible' : ''}`} aria-hidden={!visible}>
+        <img className="session-restore-logo theme-logo-dark" src="/brand/smylio-logo.png" alt="" />
+        <img className="session-restore-logo theme-logo-light" src="/brand/smylio-logo-light.png" alt="" />
+      </div>
+    </div>
+  )
+}
+
 function DefaultRoute() {
   const { user } = useAuth()
   return <Navigate to={user?.role === 'OWNER' ? '/owner/overview' : '/tenant/overview'} replace />
@@ -551,7 +573,7 @@ function App() {
   const defaultPage = user?.role === 'OWNER' ? '/owner/overview' : '/tenant/overview'
 
   if (initializing) {
-    return <main className="page-content"><LoadingState label="Restoring session…" /></main>
+    return <SessionRestoreScreen />
   }
 
   return (
