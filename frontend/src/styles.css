@@ -1025,7 +1025,6 @@ td strong { display: block; font-size: 15.4px; font-weight: 600; }
 .owner-tenant-maintenance-count:hover { color: var(--accent); text-decoration: underline; text-underline-offset: 4px; }
 .inline-icon { margin-right: 6px; vertical-align: -2px; color: var(--muted); }
 .profile-heading-actions { display: flex; align-items: center; gap: 10px; }
-.profile-form { max-width: 560px; }
 .profile-details-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 22px; }
 .profile-details-grid > div { display: flex; flex-direction: column; gap: 7px; min-width: 0; }
 .profile-details-grid span { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); font-size: 14.5px; }
