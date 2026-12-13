@@ -5,6 +5,31 @@ import type { AuthResponse, Role, User, WorkspaceBadges } from './types'
 
 const LEGACY_STORAGE_KEY = 'tom-auth-session'
 const WORKSPACE_SYNC_STORAGE_KEY = 'tom-active-workspace-switch'
+const SESSION_HINT_STORAGE_KEY = 'tom-session-hint'
+
+function readSessionHint(): boolean {
+  try {
+    return localStorage.getItem(SESSION_HINT_STORAGE_KEY) === '1'
+  } catch {
+    return false
+  }
+}
+
+function writeSessionHint(): void {
+  try {
+    localStorage.setItem(SESSION_HINT_STORAGE_KEY, '1')
+  } catch {
+    // Non-blocking storage
+  }
+}
+
+function clearSessionHint(): void {
+  try {
+    localStorage.removeItem(SESSION_HINT_STORAGE_KEY)
+  } catch {
+    // Non-blocking storage
+  }
+}
 
 interface MemorySession {
   token: string
@@ -19,7 +44,8 @@ let bootRefreshPromise: Promise<AuthResponse | null> | null = null
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [session, setSession] = useState<MemorySession | null>(null)
   const [badges, setBadges] = useState<WorkspaceBadges | null>(null)
-  const [initializing, setInitializing] = useState(true)
+  const [initializing, setInitializing] = useState<boolean>(() => readSessionHint())
+  const shouldBootRefreshRef = useRef(initializing)
   const sessionRef = useRef<MemorySession | null>(null)
   const refreshTimerRef = useRef<number | null>(null)
 
@@ -32,6 +58,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const clearSession = useCallback(() => {
     clearTimer()
+    clearSessionHint()
     sessionRef.current = null
     setSession(null)
     setBadges(null)
@@ -43,6 +70,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       user: response.user,
       expiresAt: Date.now() + response.expiresIn * 1000,
     }
+    writeSessionHint()
     sessionRef.current = nextSession
     setSession(nextSession)
     return nextSession
@@ -147,17 +175,31 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [silentRefresh, clearSession])
 
   useEffect(() => {
-    localStorage.removeItem(LEGACY_STORAGE_KEY)
+    try {
+      localStorage.removeItem(LEGACY_STORAGE_KEY)
+    } catch {
+      // Non-blocking storage
+    }
+
+    if (!shouldBootRefreshRef.current) {
+      return
+    }
+
     let active = true
 
     if (!bootRefreshPromise) {
-      bootRefreshPromise = api.refresh().catch(() => null)
+      bootRefreshPromise = api.refresh().catch(() => {
+        clearSessionHint()
+        return null
+      })
     }
 
     void bootRefreshPromise.then((response) => {
       if (!active) return
       if (response) {
         applyAuthResponse(response)
+      } else {
+        clearSessionHint()
       }
       setInitializing(false)
     })

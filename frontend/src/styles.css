@@ -104,9 +104,9 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
   height: 44px;
   object-fit: contain;
 }
-.brand-logo.theme-logo-light, .auth-brand-logo.theme-logo-light { display: none; }
-:root[data-theme='light'] .brand-logo.theme-logo-dark, :root[data-theme='light'] .auth-brand-logo.theme-logo-dark { display: none; }
-:root[data-theme='light'] .brand-logo.theme-logo-light, :root[data-theme='light'] .auth-brand-logo.theme-logo-light { display: block; }
+.brand-logo.theme-logo-light, .auth-brand-logo.theme-logo-light, .session-restore-logo.theme-logo-light { display: none; }
+:root[data-theme='light'] .brand-logo.theme-logo-dark, :root[data-theme='light'] .auth-brand-logo.theme-logo-dark, :root[data-theme='light'] .session-restore-logo.theme-logo-dark { display: none; }
+:root[data-theme='light'] .brand-logo.theme-logo-light, :root[data-theme='light'] .auth-brand-logo.theme-logo-light, :root[data-theme='light'] .session-restore-logo.theme-logo-light { display: block; }
 .brand-lockup strong {
   display: block;
   font-family: Manrope, sans-serif;
@@ -1048,6 +1048,18 @@ td strong { display: block; font-size: 15.4px; font-weight: 600; }
 .compact-select { min-height: 29px; max-width: 135px; padding: 4px 7px; border: 1px solid var(--border); border-radius: 5px; background: var(--surface); color: var(--text); font-size: 14px; }
 .filter-row { max-width: 480px; margin-bottom: 17px; }
 .loading-state { display: flex; align-items: center; justify-content: center; gap: 10px; min-height: 110px; color: var(--muted); font-size: 15.4px; }
+.session-restore-screen { display: grid; place-items: center; min-height: 100vh; min-height: 100dvh; padding: 24px; background: var(--canvas); }
+.session-restore-logo-wrap { display: grid; place-items: center; opacity: 0; transform: scale(0.96); pointer-events: none; transition: opacity 240ms ease-out, transform 240ms ease-out; }
+.session-restore-logo-wrap.is-visible { opacity: 1; transform: scale(1); }
+.session-restore-logo { display: block; width: clamp(112px, 18vw, 152px); height: clamp(112px, 18vw, 152px); object-fit: contain; }
+.session-restore-logo-wrap.is-visible .session-restore-logo { animation: sessionLogoPulse 1.8s ease-in-out 240ms infinite; }
+@keyframes sessionLogoPulse {
+  0%, 100% { opacity: 1; transform: scale(1); }
+  50% { opacity: 0.62; transform: scale(0.97); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .session-restore-logo-wrap.is-visible .session-restore-logo { animation: none; }
+}
 .empty-rule { display: block; width: 32px; height: 2px; margin-bottom: 5px; border-radius: 2px; background: var(--border-strong); }
 .tenant-id-panel .surface-body { display: flex; flex-direction: column; gap: 12px; }
 .tenant-id-row { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; }
